@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { collection, addDoc, arrayRemove, arrayUnion, limit, onSnapshot, orderBy, query, serverTimestamp } from 'firebase/firestore'
-import { ArrowLeft, Check, CheckCheck, Heart, ImagePlus, MessageCircle, Mic, Pencil, Reply, Send, Smile, Trash2, UserRound, X } from 'lucide-react'
+import { Timestamp, collection, addDoc, arrayRemove, arrayUnion, getCountFromServer, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, where } from 'firebase/firestore'
+import { ArrowLeft, Bell, BellOff, BellRing, Check, CheckCheck, Clock, Heart, ImagePlus, Images, MessageCircle, MessageCircleQuestion, Mic, Pencil, Reply, Search, Send, Smile, Star, Trash2, UserRound, X } from 'lucide-react'
 import { db } from '../lib/firebase'
 import { actualizar, borrar, borrarArchivo, escuchar, guardarDoc, subirArchivo } from '../lib/db'
-import { MAX_NOMBRE, NOMBRE_KEY, guardarVisto, leerNombre, sonarAviso } from '../lib/chat'
+import { MAX_NOMBRE, NOMBRE_KEY, avisosDisponibles, claveDia, esFuturo, guardarVisto, leerNombre, lluviaPara, msEfectivo, notificar, resumen, sonarAviso } from '../lib/chat'
+import { Contador, ESTILOS_CHAT, Lightbox, Lluvia, PanelBuscar, PanelFavoritos, PanelGaleria, PanelPregunta, Recuerdo } from './ChatExtras'
 
 const MAX_MENSAJE = 1000
 const PAGINA = 100
@@ -23,9 +24,12 @@ const claveChat = import.meta.env.VITE_CHAT_PASSWORD
 const SESION_KEY = 'eve-bonita-chat-desbloqueado'
 const URL_RE = /(https?:\/\/[^\s<]*[^\s<.,;:!?)\]'"])/g
 
-function hora(fecha) {
-  if (!fecha) return 'Enviando…'
-  return new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit' }).format(fecha.toDate())
+const MAX_HISTORIAL = 5000
+const MAX_ESPERA = 2147483647
+
+function hora(mensaje) {
+  if (!mensaje.creado) return 'Enviando…'
+  return new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit' }).format(new Date(msEfectivo(mensaje)))
 }
 
 function etiquetaDia(fecha) {
@@ -40,14 +44,31 @@ function etiquetaDia(fecha) {
   }).format(fecha)
 }
 
-// Los mensajes aún sin fecha del servidor se están enviando ahora mismo.
 function fechaDe(mensaje) {
-  return mensaje.creado ? mensaje.creado.toDate() : new Date()
+  return new Date(msEfectivo(mensaje))
 }
 
-function resumen(mensaje) {
-  return mensaje.texto || (mensaje.imagen ? '📷 Foto' : mensaje.audio ? '🎤 Nota de voz' : '')
+// Valor mínimo para <input type="datetime-local"> en hora local.
+function ahoraLocal() {
+  const fecha = new Date(Date.now() + 60000)
+  fecha.setSeconds(0, 0)
+  return `${claveDia(fecha)}T${String(fecha.getHours()).padStart(2, '0')}:${String(fecha.getMinutes()).padStart(2, '0')}`
 }
+
+function sinMovimiento() {
+  try {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  } catch {
+    return false
+  }
+}
+
+const VISTAS = [
+  { id: 'buscar', etiqueta: 'Buscar', Icono: Search },
+  { id: 'galeria', etiqueta: 'Fotos', Icono: Images },
+  { id: 'favoritos', etiqueta: 'Favoritos', Icono: Star },
+  { id: 'pregunta', etiqueta: 'Pregunta', Icono: MessageCircleQuestion },
+]
 
 function idEstado(nombre) {
   return 'u_' + encodeURIComponent(nombre)
@@ -171,6 +192,19 @@ function Conversacion({ flotante, salir }) {
   const [progreso, setProgreso] = useState(null)
   const [grabando, setGrabando] = useState(false)
   const [segundos, setSegundos] = useState(0)
+  const [programados, setProgramados] = useState([])
+  const [vista, setVista] = useState('chat')
+  const [historial, setHistorial] = useState(null)
+  const [errorHistorial, setErrorHistorial] = useState('')
+  const [fotoAbierta, setFotoAbierta] = useState(null)
+  const [lluvia, setLluvia] = useState(null)
+  const [corazonEn, setCorazonEn] = useState(null)
+  const [arrastrando, setArrastrando] = useState(false)
+  const [programando, setProgramando] = useState(false)
+  const [programadoPara, setProgramadoPara] = useState('')
+  const [verProgramados, setVerProgramados] = useState(false)
+  const [irPendiente, setIrPendiente] = useState(null)
+  const [permisoAvisos, setPermisoAvisos] = useState(() => (avisosDisponibles() ? Notification.permission : 'no'))
   const listaRef = useRef(null)
   const textareaRef = useRef(null)
   const fotoRef = useRef(null)
@@ -182,6 +216,8 @@ function Conversacion({ flotante, salir }) {
   const grabadorRef = useRef(null)
   const grabacionCancelada = useRef(false)
   const enviarRef = useRef(null)
+  const arrastres = useRef(0)
+  const ultimoToque = useRef({})
 
   useEffect(() => {
     if (!flotante) window.scrollTo({ top: 0 })
@@ -209,6 +245,38 @@ function Conversacion({ flotante, salir }) {
   // Estado compartido de cada persona: si está escribiendo y hasta qué mensaje leyó.
   useEffect(() => escuchar('chat_estado', (docs) => setEstados(docs || [])), [])
 
+  // Los programados se escuchan aparte: pueden haberse escrito hace mucho más de una página.
+  useEffect(() => onSnapshot(
+    query(collection(db, 'chat_mensajes'), where('programado', '==', true)),
+    (snapshot) => setProgramados(snapshot.docs.map((documento) => ({
+      id: documento.id,
+      ...documento.data(),
+      pendiente: documento.metadata.hasPendingWrites,
+    }))),
+    (error) => console.warn('No se pudieron cargar los mensajes programados:', error),
+  ), [])
+
+  // Buscar y la galería trabajan sobre todo el historial, no solo la página cargada.
+  useEffect(() => {
+    if (vista !== 'buscar' && vista !== 'galeria') return
+    let vivo = true
+    setErrorHistorial('')
+    getDocs(query(collection(db, 'chat_mensajes'), orderBy('creado', 'desc'), limit(MAX_HISTORIAL)))
+      .then((snapshot) => {
+        if (!vivo) return
+        const ahora = Date.now()
+        setHistorial(snapshot.docs
+          .map((documento) => ({ id: documento.id, ...documento.data() }))
+          .filter((m) => !esFuturo(m, ahora))
+          .sort((a, b) => msEfectivo(b) - msEfectivo(a)))
+      })
+      .catch((error) => {
+        console.error('No se pudo cargar el historial:', error)
+        if (vivo) setErrorHistorial('No se pudo cargar el historial. Revisa tu conexión y los permisos de Firebase.')
+      })
+    return () => { vivo = false }
+  }, [vista])
+
   useEffect(() => {
     const lista = listaRef.current
     if (!lista) return
@@ -220,18 +288,62 @@ function Conversacion({ flotante, salir }) {
       return
     }
     if (cercaDelFinal.current) lista.scrollTop = lista.scrollHeight
-  }, [mensajes, editandoNombre, cargandoMas])
+  }, [mensajes, programados, editandoNombre, cargandoMas, vista])
+
+  // Tras saltar a un mensaje lejano, se espera a que esté en la lista para mostrarlo.
+  useEffect(() => {
+    if (!irPendiente || vista !== 'chat') return
+    if (!document.getElementById(`msg-${irPendiente}`)) return
+    irAMensaje(irPendiente)
+    setIrPendiente(null)
+  }, [irPendiente, vista, mensajes, programados])
+
+  const ahora = Date.now()
+  const hayMas = mensajes.length >= limite
+  // Un programado ya visible solo entra si cae dentro de la página cargada.
+  const desde = hayMas && mensajes[0]?.creado ? mensajes[0].creado.toMillis() : 0
+  const porId = new Map(mensajes.map((m) => [m.id, m]))
+  programados.forEach((m) => {
+    if (!porId.has(m.id) && msEfectivo(m) >= desde) porId.set(m.id, m)
+  })
+  const visibles = [...porId.values()]
+    .filter((m) => !esFuturo(m, ahora))
+    .sort((a, b) => msEfectivo(a) - msEfectivo(b))
+  const misProgramados = programados
+    .filter((m) => m.nombre === nombre && esFuturo(m, ahora))
+    .sort((a, b) => msEfectivo(a) - msEfectivo(b))
+  const proximoProgramado = programados.reduce((minimo, m) => {
+    const ms = m.mostrar?.toMillis()
+    return ms && ms > ahora && ms < minimo ? ms : minimo
+  }, Infinity)
+
+  // Vuelve a dibujar cuando le toca aparecer al siguiente programado.
+  useEffect(() => {
+    if (!Number.isFinite(proximoProgramado)) return
+    const temporizador = window.setTimeout(() => setTic((n) => n + 1), Math.min(proximoProgramado - Date.now() + 300, MAX_ESPERA))
+    return () => window.clearTimeout(temporizador)
+  }, [proximoProgramado])
 
   let ultimo = null
-  for (let i = mensajes.length - 1; i >= 0 && !ultimo; i -= 1) {
-    if (mensajes[i].creado) ultimo = mensajes[i]
+  for (let i = visibles.length - 1; i >= 0 && !ultimo; i -= 1) {
+    if (visibles[i].creado) ultimo = visibles[i]
   }
-  const ultimoMs = ultimo ? ultimo.creado.toMillis() : 0
+  const ultimoMs = ultimo ? msEfectivo(ultimo) : 0
   const ultimoAjeno = !!ultimo && ultimo.nombre !== nombre
+  const ultimoRef = useRef(null)
+  ultimoRef.current = ultimo
 
   useEffect(() => {
     if (!ultimoMs) return
-    if (previoMs.current && ultimoMs > previoMs.current && ultimoAjeno) sonarAviso()
+    const nuevo = ultimoRef.current
+    if (previoMs.current && ultimoMs > previoMs.current && nuevo) {
+      if (ultimoAjeno) {
+        sonarAviso()
+        notificar(`${nuevo.nombre} te escribió 💌`, resumen(nuevo))
+      }
+      const emojis = lluviaPara(nuevo.texto)
+      if (emojis && !sinMovimiento()) setLluvia({ id: ultimoMs, emojis })
+    }
     previoMs.current = ultimoMs
   }, [ultimoMs, ultimoAjeno])
 
@@ -353,7 +465,22 @@ function Conversacion({ flotante, salir }) {
   function elegirFoto(evento) {
     const archivo = evento.target.files?.[0]
     evento.target.value = ''
+    if (archivo) usarFoto(archivo)
+  }
+
+  // Ctrl+V / pegar con una imagen en el portapapeles la deja lista para enviar.
+  // Si no hay imagen, el texto se pega como siempre.
+  function pegarFoto(evento) {
+    const archivo = Array.from(evento.clipboardData?.files || []).find((f) => f.type.startsWith('image/'))
     if (!archivo) return
+    evento.preventDefault()
+    if (enviando) return
+    // Algunos navegadores entregan la imagen pegada sin nombre.
+    const extension = archivo.type.split('/')[1] || 'png'
+    usarFoto(archivo.name ? archivo : new File([archivo], `pegada.${extension}`, { type: archivo.type }))
+  }
+
+  function usarFoto(archivo) {
     if (!archivo.type.startsWith('image/')) {
       setErrorEnvio('Solo se pueden enviar imágenes.')
       return
@@ -374,6 +501,94 @@ function Conversacion({ flotante, salir }) {
       if (previo) URL.revokeObjectURL(previo.url)
       return null
     })
+  }
+
+  // Doble clic o doble toque sobre un mensaje: ❤️ (solo añade, nunca quita).
+  function dobleToque(evento, mensaje) {
+    if (evento.target.closest('button, a, audio, textarea, input') || editandoId === mensaje.id || !nombre) return
+    evento.preventDefault()
+    window.getSelection?.()?.removeAllRanges()
+    setCorazonEn({ id: mensaje.id, vez: Date.now() })
+    window.setTimeout(() => setCorazonEn((actual) => (actual?.id === mensaje.id ? null : actual)), 900)
+    if (!(mensaje.reacciones?.['❤️'] || []).includes(nombre)) toggleReaccion(mensaje, '❤️')
+  }
+
+  function toqueFinal(evento, mensaje) {
+    const momento = Date.now()
+    const previo = ultimoToque.current
+    if (previo.id === mensaje.id && momento - previo.momento < 320) {
+      ultimoToque.current = {}
+      dobleToque(evento, mensaje)
+    } else {
+      ultimoToque.current = { id: mensaje.id, momento }
+    }
+  }
+
+  function alternarFavorito(mensaje) {
+    setErrorAccion('')
+    actualizar('chat_mensajes', mensaje.id, { favorito: !mensaje.favorito }).catch((error) => {
+      console.error('No se pudo guardar el favorito:', error)
+      setErrorAccion('No se pudo guardar en favoritos. Inténtalo otra vez.')
+    })
+  }
+
+  const traeArchivos = (evento) => Array.from(evento.dataTransfer?.types || []).includes('Files')
+
+  function entrarArrastre(evento) {
+    if (!traeArchivos(evento)) return
+    evento.preventDefault()
+    arrastres.current += 1
+    setArrastrando(true)
+  }
+
+  function salirArrastre(evento) {
+    if (!traeArchivos(evento)) return
+    arrastres.current = Math.max(0, arrastres.current - 1)
+    if (!arrastres.current) setArrastrando(false)
+  }
+
+  function soltarArchivo(evento) {
+    if (!traeArchivos(evento)) return
+    evento.preventDefault()
+    arrastres.current = 0
+    setArrastrando(false)
+    if (editandoNombre || grabando || enviando) return
+    const archivo = Array.from(evento.dataTransfer.files).find((f) => f.type.startsWith('image/'))
+    if (archivo) usarFoto(archivo)
+    else setErrorEnvio('Solo se pueden enviar imágenes.')
+  }
+
+  function cambiarVista(nueva) {
+    cercaDelFinal.current = true
+    setVista((actual) => (actual === nueva ? 'chat' : nueva))
+  }
+
+  // Lleva a un mensaje aunque no esté en la página cargada: amplía la página hasta incluirlo.
+  async function irLejano(mensaje) {
+    setFotoAbierta(null)
+    setVista('chat')
+    cercaDelFinal.current = false
+    if (porId.has(mensaje.id) || !mensaje.creado) {
+      setIrPendiente(mensaje.id)
+      return
+    }
+    try {
+      const conteo = await getCountFromServer(query(collection(db, 'chat_mensajes'), where('creado', '>=', mensaje.creado)))
+      setLimite((actual) => Math.max(actual, conteo.data().count + 10))
+      setIrPendiente(mensaje.id)
+    } catch (error) {
+      console.error('No se pudo llegar al mensaje:', error)
+      setErrorAccion('No se pudo llegar a ese mensaje. Inténtalo otra vez.')
+    }
+  }
+
+  async function activarAvisos() {
+    if (!avisosDisponibles()) return
+    try {
+      setPermisoAvisos(await Notification.requestPermission())
+    } catch (error) {
+      console.warn('No se pudo pedir permiso para avisos:', error)
+    }
   }
 
   function empezarEdicion(mensaje) {
@@ -477,6 +692,15 @@ function Conversacion({ flotante, salir }) {
     const mensaje = nota ? '' : texto.trim()
     const foto = nota ? null : adjunto
     if ((!mensaje && !foto && !nota) || !nombre || enviando) return
+    const programa = nota ? '' : programadoPara
+    let mostrar = null
+    if (programa) {
+      mostrar = new Date(programa)
+      if (Number.isNaN(mostrar.getTime()) || mostrar.getTime() < Date.now() + 30000) {
+        setErrorEnvio('Elige una fecha y hora futuras para programar el mensaje.')
+        return
+      }
+    }
     if (!navigator.onLine) {
       setErrorEnvio('No tienes conexión. Tu mensaje sigue aquí para que puedas enviarlo después.')
       return
@@ -488,6 +712,12 @@ function Conversacion({ flotante, salir }) {
     cercaDelFinal.current = true
     const respuestaPrevia = respondiendo
     const datos = { nombre, texto: mensaje, creado: serverTimestamp() }
+    if (mostrar) {
+      datos.programado = true
+      datos.mostrar = Timestamp.fromDate(mostrar)
+      setProgramadoPara('')
+      setProgramando(false)
+    }
     if (respondiendo) {
       datos.respuestaA = {
         id: respondiendo.id,
@@ -519,6 +749,10 @@ function Conversacion({ flotante, salir }) {
       // Se devuelve lo escrito para no perderlo, salvo que ya haya texto nuevo.
       if (!nota) setTexto((actual) => actual || mensaje)
       setRespondiendo((actual) => actual || respuestaPrevia)
+      if (programa) {
+        setProgramadoPara((actual) => actual || programa)
+        setProgramando(true)
+      }
       setErrorEnvio(nota
         ? 'No se pudo enviar la nota de voz. Revisa tu conexión y los permisos de Firebase.'
         : 'No se pudo enviar el mensaje. Revisa tu conexión y los permisos de Firebase.')
@@ -537,20 +771,54 @@ function Conversacion({ flotante, salir }) {
   }
 
   const puedeEnviar = !!(texto.trim() || adjunto)
-  const hayMas = mensajes.length >= limite
+  const config = estados.find((estado) => estado.id === 'config')
+  const estadoPregunta = estados.find((estado) => estado.id === `pregunta_${claveDia()}`)
+  const preguntaPendiente = !estadoPregunta?.respuestas?.[nombre]
+  const alto = flotante ? 'h-[min(32vh,300px)] min-h-[160px]' : 'h-[min(55vh,480px)] min-h-[280px]'
 
   return (
     <div>
-        <section aria-label="Chat compartido" className="overflow-hidden rounded-[24px] border border-rosa-claro bg-white shadow-xl">
+        <style>{ESTILOS_CHAT}</style>
+        {lluvia && <Lluvia key={lluvia.id} emojis={lluvia.emojis} onFin={() => setLluvia(null)} />}
+        {fotoAbierta && <Lightbox foto={fotoAbierta} onCerrar={() => setFotoAbierta(null)} />}
+        <section
+          aria-label="Chat compartido"
+          onDragEnter={entrarArrastre}
+          onDragOver={(e) => { if (traeArchivos(e)) e.preventDefault() }}
+          onDragLeave={salirArrastre}
+          onDrop={soltarArchivo}
+          className="relative overflow-hidden rounded-[24px] border border-rosa-claro bg-white shadow-xl"
+        >
+          {arrastrando && (
+            <div aria-hidden="true" className="pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-[20px] border-4 border-dashed border-rosa bg-rosa-claro/70">
+              <p className="flex items-center gap-2 font-display text-lg font-bold text-tinta"><ImagePlus size={22} /> Suelta la foto aquí</p>
+            </div>
+          )}
           <div className="flex items-center justify-between gap-3 border-b border-rosa-claro bg-rosa-claro/20 px-4 py-4 sm:px-6">
             <div className="flex min-w-0 items-center gap-3">
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-rosa text-white"><Heart size={20} aria-hidden="true" /></span>
               <div className="min-w-0">
                 <h2 className="font-display font-bold">Nuestra conversación</h2>
                 <p className="truncate text-xs text-tinta/60">{nombre ? `Escribes como ${nombre}` : 'Elige tu nombre para comenzar'}</p>
+                <Contador config={config} />
               </div>
             </div>
             <div className="flex flex-col items-end gap-2">
+            {avisosDisponibles() && nombre && !editandoNombre && (
+              <button
+                type="button"
+                onClick={activarAvisos}
+                disabled={permisoAvisos !== 'default'}
+                title={permisoAvisos === 'denied' ? 'Los avisos están bloqueados en la configuración del navegador' : undefined}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-rosa-claro bg-white px-3 py-1.5 text-xs font-semibold text-tinta/70 hover:bg-rosa-claro/40 disabled:cursor-default disabled:hover:bg-white"
+              >
+                {permisoAvisos === 'granted'
+                  ? <><BellRing size={13} className="text-rosa" aria-hidden="true" /> Avisos activos</>
+                  : permisoAvisos === 'denied'
+                    ? <><BellOff size={13} aria-hidden="true" /> Avisos bloqueados</>
+                    : <><Bell size={13} aria-hidden="true" /> Activar avisos</>}
+              </button>
+            )}
             {nombre && !editandoNombre && (
               <button type="button" onClick={() => setEditandoNombre(true)} className="shrink-0 rounded-full border border-rosa-claro bg-white px-3 py-2 text-xs font-semibold hover:bg-rosa-claro/40">
                 Cambiar nombre
@@ -572,6 +840,33 @@ function Conversacion({ flotante, salir }) {
             </form>
           ) : (
             <>
+              <nav aria-label="Herramientas del chat" className="flex gap-1.5 overflow-x-auto border-b border-rosa-claro px-3 py-2 sm:px-5">
+                {VISTAS.map(({ id, etiqueta, Icono }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => cambiarVista(id)}
+                    aria-pressed={vista === id}
+                    className={`relative inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${vista === id ? 'border-rosa bg-rosa text-white' : 'border-rosa-claro bg-white text-tinta/70 hover:bg-rosa-claro/40'}`}
+                  >
+                    <Icono size={14} aria-hidden="true" /> {etiqueta}
+                    {id === 'pregunta' && preguntaPendiente && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-barca1" role="img" aria-label="sin responder" />}
+                  </button>
+                ))}
+              </nav>
+              {vista === 'chat' && <Recuerdo onIr={irLejano} onFoto={setFotoAbierta} />}
+              {vista !== 'chat' ? (
+                <div className={`${alto} overflow-y-auto bg-crema/50 px-4 py-4 sm:px-6`}>
+                  <div className="mb-3 flex items-center justify-between">
+                    <h3 className="font-display font-bold">{VISTAS.find((v) => v.id === vista)?.etiqueta}</h3>
+                    <button type="button" onClick={() => cambiarVista('chat')} className="inline-flex items-center gap-1 text-xs font-semibold text-tinta/60 hover:text-tinta"><X size={14} aria-hidden="true" /> Volver al chat</button>
+                  </div>
+                  {vista === 'buscar' && <PanelBuscar historial={historial} error={errorHistorial} onIr={irLejano} />}
+                  {vista === 'galeria' && <PanelGaleria historial={historial} error={errorHistorial} onFoto={setFotoAbierta} />}
+                  {vista === 'favoritos' && <PanelFavoritos nombre={nombre} onIr={irLejano} />}
+                  {vista === 'pregunta' && <PanelPregunta key={estadoPregunta?.id || 'hoy'} nombre={nombre} estado={estadoPregunta} />}
+                </div>
+              ) : (
               <div
                 ref={listaRef}
                 onScroll={(e) => {
@@ -581,10 +876,10 @@ function Conversacion({ flotante, salir }) {
                 role="log"
                 aria-label="Mensajes"
                 aria-live="polite"
-                className={`${flotante ? 'h-[min(32vh,300px)] min-h-[160px]' : 'h-[min(55vh,480px)] min-h-[280px]'} space-y-4 overflow-y-auto bg-crema/50 px-4 py-5 [overflow-anchor:none] sm:px-6`}
+                className={`${alto} space-y-4 overflow-y-auto bg-crema/50 px-4 py-5 [overflow-anchor:none] sm:px-6`}
               >
                 {cargando && <p className="text-center text-sm text-tinta/60">Cargando mensajes…</p>}
-                {!cargando && !errorLectura && mensajes.length === 0 && (
+                {!cargando && !errorLectura && visibles.length === 0 && (
                   <div className="flex h-full flex-col items-center justify-center text-center text-tinta/60">
                     <MessageCircle size={36} className="text-rosa" aria-hidden="true" />
                     <p className="mt-3 font-display text-lg font-bold text-tinta">Aquí empieza nuestra conversación</p>
@@ -598,12 +893,12 @@ function Conversacion({ flotante, salir }) {
                     </button>
                   </div>
                 )}
-                {mensajes.map((mensaje, indice) => {
+                {visibles.map((mensaje, indice) => {
                   const propio = mensaje.nombre === nombre
                   const reacciones = Object.entries(mensaje.reacciones || {}).filter(([, quienes]) => quienes?.length)
                   const fecha = fechaDe(mensaje)
-                  const cambiaDia = indice === 0 || fechaDe(mensajes[indice - 1]).toDateString() !== fecha.toDateString()
-                  const visto = propio && !!mensaje.creado && mensaje.creado.toMillis() <= vistoPorOtros
+                  const cambiaDia = indice === 0 || fechaDe(visibles[indice - 1]).toDateString() !== fecha.toDateString()
+                  const visto = propio && !!mensaje.creado && msEfectivo(mensaje) <= vistoPorOtros
                   return (
                     <Fragment key={mensaje.id}>
                     {cambiaDia && (
@@ -613,7 +908,13 @@ function Conversacion({ flotante, salir }) {
                     )}
                     <article id={`msg-${mensaje.id}`} className={`flex ${propio ? 'justify-end' : 'justify-start'}`}>
                       <div className={`max-w-[85%] sm:max-w-[75%] ${destacado === mensaje.id ? 'rounded-2xl ring-2 ring-dorado' : ''}`}>
-                        <div className={`rounded-2xl px-4 py-3 shadow-sm ${propio ? 'rounded-br-sm bg-rosa text-white' : 'rounded-bl-sm border border-rosa-claro bg-white text-tinta'}`}>
+                        <div
+                          onDoubleClick={(e) => dobleToque(e, mensaje)}
+                          onTouchEnd={(e) => toqueFinal(e, mensaje)}
+                          className={`relative rounded-2xl px-4 py-3 shadow-sm ${propio ? 'rounded-br-sm bg-rosa text-white' : 'rounded-bl-sm border border-rosa-claro bg-white text-tinta'}`}>
+                          {corazonEn?.id === mensaje.id && (
+                            <span key={corazonEn.vez} aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 grid place-items-center text-5xl" style={{ animation: 'eb-latido .9s ease-out both' }}>❤️</span>
+                          )}
                           {mensaje.respuestaA && (
                             <button
                               type="button"
@@ -626,7 +927,7 @@ function Conversacion({ flotante, salir }) {
                           )}
                           <p className={`text-xs font-bold ${propio ? 'text-white/80' : 'text-rosa'}`}>{mensaje.nombre}</p>
                           {mensaje.imagen && (
-                            <a href={mensaje.imagen} target="_blank" rel="noopener noreferrer" className="mt-2 block">
+                            <button type="button" onClick={() => setFotoAbierta(mensaje)} aria-label={`Ampliar foto de ${mensaje.nombre}`} className="mt-2 block cursor-zoom-in">
                               <img
                                 src={mensaje.imagen}
                                 alt={`Foto enviada por ${mensaje.nombre}`}
@@ -637,7 +938,7 @@ function Conversacion({ flotante, salir }) {
                                 }}
                                 className="max-h-64 max-w-full rounded-xl"
                               />
-                            </a>
+                            </button>
                           )}
                           {mensaje.audio && (
                             <audio controls preload="metadata" src={mensaje.audio} className="mt-2 h-10 w-56 max-w-full">
@@ -708,7 +1009,9 @@ function Conversacion({ flotante, salir }) {
                             </div>
                           )}
                           <p className={`mt-2 flex items-center justify-end gap-1 text-[11px] ${propio ? 'text-white/80' : 'text-tinta/50'}`}>
-                            <span>{mensaje.pendiente ? 'Enviando…' : hora(mensaje.creado)}{mensaje.editado && !mensaje.pendiente ? ' · editado' : ''}</span>
+                            {mensaje.favorito && <Star size={12} fill="currentColor" className="text-dorado" role="img" aria-label="Favorito" />}
+                            {mensaje.programado && <Clock size={12} role="img" aria-label="Mensaje programado" />}
+                            <span>{mensaje.pendiente ? 'Enviando…' : hora(mensaje)}{mensaje.editado && !mensaje.pendiente ? ' · editado' : ''}</span>
                             {propio && !mensaje.pendiente && (visto
                               ? <CheckCheck size={14} role="img" aria-label="Visto" />
                               : <Check size={14} role="img" aria-label="Enviado" />)}
@@ -728,6 +1031,11 @@ function Conversacion({ flotante, salir }) {
                           <button type="button" onClick={() => responder(mensaje)} className="inline-flex items-center gap-1 text-[11px] font-semibold text-tinta/50 hover:text-rosa">
                             <Reply size={12} aria-hidden="true" /> responder
                           </button>
+                          {!mensaje.pendiente && (
+                            <button type="button" onClick={() => alternarFavorito(mensaje)} aria-pressed={!!mensaje.favorito} className={`inline-flex items-center gap-1 text-[11px] font-semibold hover:text-rosa ${mensaje.favorito ? 'text-dorado' : 'text-tinta/50'}`}>
+                              <Star size={12} fill={mensaje.favorito ? 'currentColor' : 'none'} aria-hidden="true" /> {mensaje.favorito ? 'guardado' : 'guardar'}
+                            </button>
+                          )}
                         </div>
                       </div>
                     </article>
@@ -735,6 +1043,7 @@ function Conversacion({ flotante, salir }) {
                   )
                 })}
               </div>
+              )}
               <form onSubmit={enviar} className="border-t border-rosa-claro px-4 pb-4 pt-2 sm:px-6">
                 <p role="status" className="mb-2 h-4 text-xs italic text-tinta/60">
                   {hayEscribiendo && `${escribiendo.map((estado) => estado.nombre).join(', ')} ${escribiendo.length > 1 ? 'están' : 'está'} escribiendo…`}
@@ -767,6 +1076,37 @@ function Conversacion({ flotante, salir }) {
                     <button type="button" onClick={quitarAdjunto} disabled={enviando} aria-label="Quitar foto" className="shrink-0 text-tinta/50 transition hover:text-tinta disabled:opacity-40">
                       <X size={16} aria-hidden="true" />
                     </button>
+                  </div>
+                )}
+                {misProgramados.length > 0 && (
+                  <div className="mb-3 rounded-2xl border border-dorado bg-dorado/15 px-3 py-2">
+                    <button type="button" onClick={() => setVerProgramados((v) => !v)} aria-expanded={verProgramados} className="flex w-full items-center gap-2 text-left text-xs font-semibold text-tinta">
+                      <Clock size={14} aria-hidden="true" />
+                      {misProgramados.length === 1 ? '1 mensaje programado' : `${misProgramados.length} mensajes programados`}
+                      <span className="ml-auto text-tinta/50">{verProgramados ? 'ocultar' : 'ver'}</span>
+                    </button>
+                    {verProgramados && (
+                      <ul className="mt-2 space-y-1.5">
+                        {misProgramados.map((m) => (
+                          <li key={m.id} className="flex items-center gap-2 rounded-xl bg-white px-2.5 py-1.5">
+                            <div className="min-w-0 flex-1">
+                              <p className="text-[11px] font-semibold text-rosa">{new Intl.DateTimeFormat('es', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(m.mostrar.toDate())}</p>
+                              <p className="truncate text-xs text-tinta/70">{resumen(m)}</p>
+                            </div>
+                            <button type="button" onClick={() => eliminarMensaje(m)} aria-label="Cancelar mensaje programado" className="shrink-0 text-tinta/50 hover:text-barca1"><Trash2 size={14} aria-hidden="true" /></button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+                {programando && !grabando && (
+                  <div className="mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-dorado bg-dorado/15 px-3 py-2">
+                    <Clock size={16} className="shrink-0 text-tinta/70" aria-hidden="true" />
+                    <label htmlFor="chat-programar" className="text-xs font-semibold text-tinta">Se mostrará el</label>
+                    <input id="chat-programar" type="datetime-local" min={ahoraLocal()} value={programadoPara} onChange={(e) => setProgramadoPara(e.target.value)} className="min-w-0 rounded-lg border border-rosa-claro bg-white px-2 py-1 text-xs" />
+                    <button type="button" onClick={() => { setProgramando(false); setProgramadoPara('') }} aria-label="No programar" className="ml-auto shrink-0 text-tinta/50 hover:text-tinta"><X size={16} aria-hidden="true" /></button>
+                    <p className="w-full text-[11px] text-tinta/60">Una sorpresa: el otro lo verá en esa fecha. Las notas de voz se envían al momento.</p>
                   </div>
                 )}
                 {emojisAbierto && !grabando && (
@@ -805,6 +1145,7 @@ function Conversacion({ flotante, salir }) {
                       rows={2}
                       maxLength={MAX_MENSAJE}
                       value={texto}
+                      onPaste={pegarFoto}
                       onChange={(e) => {
                         setTexto(e.target.value)
                         avisarEscribiendo(!!e.target.value.trim())
@@ -820,7 +1161,7 @@ function Conversacion({ flotante, salir }) {
                     />
                     {puedeEnviar || enviando ? (
                       <button type="submit" disabled={!puedeEnviar || enviando} className="flex h-[52px] shrink-0 items-center gap-2 rounded-2xl bg-rosa px-4 font-semibold text-white transition hover:bg-barca1 disabled:cursor-not-allowed disabled:opacity-50">
-                        <Send size={17} aria-hidden="true" /><span className="hidden sm:inline">{enviando ? 'Enviando…' : 'Enviar'}</span><span className="sr-only sm:hidden">{enviando ? 'Enviando mensaje' : 'Enviar mensaje'}</span>
+                        <Send size={17} aria-hidden="true" /><span className="hidden sm:inline">{enviando ? 'Enviando…' : programadoPara ? 'Programar' : 'Enviar'}</span><span className="sr-only sm:hidden">{enviando ? 'Enviando mensaje' : 'Enviar mensaje'}</span>
                       </button>
                     ) : (
                       <button type="button" onClick={empezarGrabacion} aria-label="Grabar nota de voz" className="grid h-[52px] w-[52px] shrink-0 place-items-center rounded-2xl bg-rosa text-white transition hover:bg-barca1">
@@ -830,7 +1171,10 @@ function Conversacion({ flotante, salir }) {
                   </div>
                 )}
                 <div className="mt-2 flex items-center justify-between gap-3">
-                  <p className="text-xs text-tinta/40">Enter para enviar · Shift + Enter para nueva línea</p>
+                  <button type="button" onClick={() => setProgramando((v) => !v)} aria-pressed={programando} className={`inline-flex shrink-0 items-center gap-1 text-xs font-semibold hover:text-rosa ${programando ? 'text-rosa' : 'text-tinta/50'}`}>
+                    <Clock size={13} aria-hidden="true" /> Programar
+                  </button>
+                  <p className="hidden flex-1 text-xs text-tinta/40 sm:block">Enter para enviar · Shift + Enter para nueva línea · Arrastra o pega fotos</p>
                   <p className="text-right text-xs text-tinta/50">{texto.length}/{MAX_MENSAJE}</p>
                 </div>
               </form>

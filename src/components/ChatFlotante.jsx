@@ -1,11 +1,16 @@
 import { useEffect, useState } from 'react'
-import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore'
+import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore'
 import { MessageCircle, X } from 'lucide-react'
 import Chat from './Chat'
 import { db } from '../lib/firebase'
-import { leerNombre, leerVisto, sonarAviso } from '../lib/chat'
+import { esFuturo, leerNombre, leerVisto, msEfectivo, notificar, resumen, sonarAviso } from '../lib/chat'
 
 const MAX_CONTADOS = 30
+const MAX_ESPERA = 2147483647
+
+function aMensajes(snapshot) {
+  return snapshot.docs.map((documento) => ({ id: documento.id, ...documento.data() }))
+}
 
 export default function ChatFlotante() {
   const [abierto, setAbierto] = useState(false)
@@ -13,6 +18,7 @@ export default function ChatFlotante() {
 
   // Con el chat cerrado, cuenta los mensajes ajenos posteriores al último visto.
   // Solo si este navegador ya usó el chat (tiene nombre guardado).
+  // Los programados cuentan solo cuando llega su hora.
   useEffect(() => {
     if (abierto) {
       setSinLeer(0)
@@ -20,20 +26,49 @@ export default function ChatFlotante() {
     }
     const nombre = leerNombre()
     if (!nombre) return
+    let recientes = null
+    let programados = null
     let previo = null
-    const consulta = query(collection(db, 'chat_mensajes'), orderBy('creado', 'desc'), limit(MAX_CONTADOS))
-    return onSnapshot(consulta, (snapshot) => {
+    let temporizador
+
+    const contar = () => {
+      window.clearTimeout(temporizador)
+      if (!recientes || !programados) return
+      const ahora = Date.now()
       const visto = leerVisto()
-      const nuevos = snapshot.docs.filter((documento) => {
-        const mensaje = documento.data()
-        return mensaje.nombre !== nombre && mensaje.creado && mensaje.creado.toMillis() > visto
-      }).length
-      if (previo !== null && nuevos > previo) sonarAviso()
-      previo = nuevos
-      setSinLeer(nuevos)
-    }, (error) => {
-      console.warn('No se pudieron contar los mensajes nuevos:', error)
-    })
+      const porId = new Map([...recientes, ...programados].map((m) => [m.id, m]))
+      const nuevos = [...porId.values()]
+        .filter((m) => m.nombre !== nombre && m.creado && !esFuturo(m, ahora) && msEfectivo(m) > visto)
+        .sort((a, b) => msEfectivo(b) - msEfectivo(a))
+      if (previo !== null && nuevos.length > previo) {
+        sonarAviso()
+        notificar(`${nuevos[0].nombre} te escribió 💌`, resumen(nuevos[0]))
+      }
+      previo = nuevos.length
+      setSinLeer(nuevos.length)
+      const proximo = programados.reduce((minimo, m) => {
+        const ms = m.mostrar?.toMillis()
+        return ms && ms > ahora && ms < minimo ? ms : minimo
+      }, Infinity)
+      if (Number.isFinite(proximo)) temporizador = window.setTimeout(contar, Math.min(proximo - ahora + 300, MAX_ESPERA))
+    }
+
+    const alFallar = (error) => console.warn('No se pudieron contar los mensajes nuevos:', error)
+    const cancelarRecientes = onSnapshot(
+      query(collection(db, 'chat_mensajes'), orderBy('creado', 'desc'), limit(MAX_CONTADOS)),
+      (snapshot) => { recientes = aMensajes(snapshot); contar() },
+      alFallar,
+    )
+    const cancelarProgramados = onSnapshot(
+      query(collection(db, 'chat_mensajes'), where('programado', '==', true)),
+      (snapshot) => { programados = aMensajes(snapshot); contar() },
+      alFallar,
+    )
+    return () => {
+      window.clearTimeout(temporizador)
+      cancelarRecientes()
+      cancelarProgramados()
+    }
   }, [abierto])
 
   const etiqueta = abierto
