@@ -52,8 +52,8 @@ export default function Horarios({ planes = [], onPlan }) {
   const [quien, setQuien] = useState(leerQuien)
   const [modo, setModo] = useState('horario')
   const [ocupados, setOcupados] = useState(leerOcupados)
-  const [inicio, setInicio] = useState(null) // { fecha, hora }: primer clic del tramo
-  const [encima, setEncima] = useState(null) // hora bajo el puntero, para ver el tramo
+  // Tramo que se está arrastrando: { fecha, desde, hasta, liberar }.
+  const [arrastre, setArrastre] = useState(null)
   const [sel, setSel] = useState(null) // { fecha, hora }: celda elegida para un plan
   const [tituloPlan, setTituloPlan] = useState('')
   const [prioridad, setPrioridad] = useState('media')
@@ -74,7 +74,7 @@ export default function Horarios({ planes = [], onPlan }) {
   }, [ocupados])
 
   // Un tramo a medias no se arrastra al cambiar de semana, de modo o de persona.
-  useEffect(() => { setInicio(null); setSel(null) }, [lunes, modo, quien])
+  useEffect(() => { setArrastre(null); setSel(null) }, [lunes, modo, quien])
 
   const dias = useMemo(() => Array.from({ length: 7 }, (_, i) => {
     const d = new Date(lunes)
@@ -106,11 +106,9 @@ export default function Horarios({ planes = [], onPlan }) {
     return HORAS.slice(a, b + 1)
   }
 
-  // Marca como ocupado el tramo de inicio a fin (las dos horas incluidas).
-  // Si todo el tramo ya estaba ocupado, lo libera.
-  const marcarTramo = (persona, fecha, desde, hasta) => {
+  // Marca como ocupado (o libera) el tramo de desde a hasta, las dos horas incluidas.
+  const marcarTramo = (persona, fecha, desde, hasta, liberar) => {
     const claves = tramo(desde, hasta).map((h) => `${fecha}T${h}`)
-    const liberar = claves.every((k) => (ocupados[persona] || []).includes(k))
     setOcupados((o) => ({
       ...o,
       [persona]: liberar ? o[persona].filter((k) => !claves.includes(k)) : [...new Set([...o[persona], ...claves])],
@@ -119,15 +117,49 @@ export default function Horarios({ planes = [], onPlan }) {
       .catch((e) => console.warn('El horario se guardó solo en este navegador:', e.message))
   }
 
-  const tocar = (fecha, hora) => {
+  // Al soltar el mouse o el dedo se guarda el tramo arrastrado.
+  useEffect(() => {
+    if (!arrastre) return
+    const soltar = () => {
+      marcarTramo(quien, arrastre.fecha, arrastre.desde, arrastre.hasta, arrastre.liberar)
+      setArrastre(null)
+    }
+    const cancelar = () => setArrastre(null)
+    window.addEventListener('pointerup', soltar)
+    window.addEventListener('pointercancel', cancelar)
+    return () => {
+      window.removeEventListener('pointerup', soltar)
+      window.removeEventListener('pointercancel', cancelar)
+    }
+  }, [arrastre, quien])
+
+  // Si la primera hora ya era tuya, el arrastre libera; si no, ocupa.
+  const empezarArrastre = (e, fecha, hora) => {
+    if (modo !== 'horario' || !quien || e.button > 0) return
+    e.preventDefault()
+    // En pantallas táctiles el dedo queda "atrapado" en la primera celda; se suelta para seguirlo.
+    try { e.currentTarget.releasePointerCapture(e.pointerId) } catch {}
+    const liberar = (ocupados[quien] || []).includes(`${fecha}T${hora}`)
+    setArrastre({ fecha, desde: hora, hasta: hora, liberar })
+  }
+
+  const moverArrastre = (e) => {
+    if (!arrastre) return
+    const celda = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-hora]')
+    if (celda?.dataset.fecha === arrastre.fecha && celda.dataset.hora !== arrastre.hasta) {
+      setArrastre((a) => a && { ...a, hasta: celda.dataset.hora })
+    }
+  }
+
+  const tocar = (e, fecha, hora) => {
     if (modo === 'plan') {
       setSel(sel?.fecha === fecha && sel?.hora === hora ? null : { fecha, hora })
       return
     }
-    if (!quien) return
-    if (!inicio || inicio.fecha !== fecha) { setInicio({ fecha, hora }); return }
-    marcarTramo(quien, fecha, inicio.hora, hora)
-    setInicio(null)
+    // Con teclado (Enter o espacio) se cambia una sola hora.
+    if (e.detail === 0 && quien) {
+      marcarTramo(quien, fecha, hora, hora, (ocupados[quien] || []).includes(`${fecha}T${hora}`))
+    }
   }
 
   const agregarPlan = (e) => {
@@ -143,7 +175,7 @@ export default function Horarios({ planes = [], onPlan }) {
   const rango = `${lunes.toLocaleDateString('es-PE', { day: 'numeric', month: 'short' })} – ${domingo.toLocaleDateString('es-PE', { day: 'numeric', month: 'short', year: 'numeric' })}`
   const pestana = (id) => `flex-1 rounded-full px-3 py-2 text-xs font-bold transition ${modo === id ? 'bg-tinta text-white' : 'text-tinta/60 hover:text-tinta'}`
   const nombreQuien = PERSONAS.find((p) => p.id === quien)?.nombre
-  const enPreview = inicio && encima ? tramo(inicio.hora, encima) : []
+  const enArrastre = arrastre ? tramo(arrastre.desde, arrastre.hasta) : []
 
   return (
     <section id="horarios" className="relative py-14 px-4 max-w-6xl mx-auto">
@@ -180,13 +212,8 @@ export default function Horarios({ planes = [], onPlan }) {
             </div>
             <p className="text-xs text-tinta/60" aria-live="polite">
               {!quien && 'Primero elige quién eres.'}
-              {quien && !inicio && <>Toca la hora de <b>inicio</b> y luego la hora de <b>fin</b> del mismo día: ese tramo queda ocupado para <b>{nombreQuien}</b>. Si el tramo ya estaba ocupado, se libera.</>}
-              {quien && inicio && (
-                <>
-                  Inicio: <b className="capitalize">{diaLargo(inicio.fecha)}</b>, <b>{inicio.hora}</b>. Ahora toca la hora de fin de ese día.{' '}
-                  <button type="button" onClick={() => setInicio(null)} className="underline text-rosa font-semibold">cancelar</button>
-                </>
-              )}
+              {quien && !arrastre && <>Presiona en la hora en que empiezas a estar ocupado y arrastra hacia abajo hasta la hora en que terminas. Al soltar, ese tramo queda ocupado para <b>{nombreQuien}</b>. Si empiezas sobre una hora ya ocupada, el arrastre la libera.</>}
+              {quien && arrastre && <>{arrastre.liberar ? 'Liberando' : 'Ocupando'} <b className="capitalize">{diaLargo(arrastre.fecha)}</b> de <b>{enArrastre[0]}</b> a <b>{enArrastre[enArrastre.length - 1]}</b>. Suelta para guardar.</>}
             </p>
           </div>
         ) : (
@@ -195,7 +222,7 @@ export default function Horarios({ planes = [], onPlan }) {
           </p>
         )}
 
-        <div className="overflow-x-auto -mx-1 px-1" onMouseLeave={() => setEncima(null)}>
+        <div className="overflow-x-auto -mx-1 px-1 select-none" onPointerMove={moverArrastre}>
           <div className="grid min-w-[640px] gap-1" style={{ gridTemplateColumns: '3.25rem repeat(7, minmax(0, 1fr))' }}>
             <div />
             {dias.map((d) => {
@@ -218,8 +245,7 @@ export default function Horarios({ planes = [], onPlan }) {
                   const estado = quienes.length === 2 ? 'ambos' : quienes.length === 1 ? 'uno' : 'libre'
                   const plan = planesPorCelda[clave]?.[0]
                   const mio = quienes.some((p) => p.id === quien)
-                  const esInicio = inicio?.fecha === fecha && inicio?.hora === hora
-                  const preview = inicio?.fecha === fecha && enPreview.includes(hora)
+                  const preview = arrastre?.fecha === fecha && enArrastre.includes(hora)
                   const elegida = sel?.fecha === fecha && sel?.hora === hora
                   const bloqueada = modo === 'plan' ? estado !== 'libre' : !quien
                   const detalle = plan || (estado === 'libre' ? 'libre' : estado === 'ambos' ? 'los dos ocupados' : `ocupado: ${quienes[0].nombre}`)
@@ -230,14 +256,17 @@ export default function Horarios({ planes = [], onPlan }) {
                       disabled={bloqueada}
                       title={`${hora} • ${detalle}`}
                       aria-label={`${diaLargo(fecha)}, ${hora}: ${detalle}`}
-                      aria-pressed={modo === 'horario' ? esInicio : elegida}
-                      onClick={() => tocar(fecha, hora)}
-                      onMouseEnter={() => setEncima(inicio?.fecha === fecha ? hora : null)}
-                      className={`h-9 rounded-md px-1 text-[10px] leading-tight truncate transition ${ESTILOS[estado]}
+                      data-fecha={fecha}
+                      data-hora={hora}
+                      aria-pressed={modo === 'horario' ? mio : elegida}
+                      onPointerDown={(e) => empezarArrastre(e, fecha, hora)}
+                      onClick={(e) => tocar(e, fecha, hora)}
+                      className={`h-9 rounded-md px-1 text-[10px] leading-tight truncate transition ${preview ? (arrastre.liberar ? 'bg-cancha/70 text-white' : 'bg-rosa text-white') : ESTILOS[estado]}
+                        ${modo === 'horario' && quien ? 'touch-none' : ''}
                         ${plan ? 'ring-2 ring-rosa font-semibold' : ''}
-                        ${modo === 'horario' && mio && !preview && !esInicio ? 'outline outline-1 -outline-offset-2 outline-rosa' : ''}
-                        ${preview && !esInicio ? 'outline outline-2 outline-dashed -outline-offset-2 outline-tinta' : ''}
-                        ${esInicio || elegida ? 'outline outline-2 -outline-offset-2 outline-tinta' : ''}
+                        ${modo === 'horario' && mio && !preview ? 'outline outline-1 -outline-offset-2 outline-rosa' : ''}
+                        ${preview ? 'outline outline-2 outline-dashed -outline-offset-2 outline-tinta' : ''}
+                        ${elegida ? 'outline outline-2 -outline-offset-2 outline-tinta' : ''}
                         ${bloqueada ? 'cursor-not-allowed opacity-50' : 'hover:brightness-95'}`}
                     >
                       {plan || ''}
