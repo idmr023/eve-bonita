@@ -93,7 +93,7 @@ export function notificar(titulo, cuerpo) {
   try {
     if (!avisosDisponibles() || Notification.permission !== 'granted') return
     if (document.visibilityState === 'visible') return
-    const aviso = new Notification(titulo, { body: cuerpo, tag: 'eve-bonita-chat', icon: '/favicon.ico' })
+    const aviso = new Notification(titulo, { body: cuerpo, tag: 'eve-bonita-chat', icon: `${import.meta.env.BASE_URL}foto_personaje.jpg` })
     aviso.onclick = () => {
       window.focus()
       aviso.close()

@@ -25,6 +25,25 @@ body {
 .marquee-track { display:flex; width:max-content; animation: marquee 28s linear infinite; }
 .marquee-track:hover { animation-play-state: paused; }
 
+/* primer mes: detalles románticos flotando */
+.love-float {
+  display: inline-block;
+  color: #FF8FA3;
+  filter: drop-shadow(0 5px 10px rgba(165, 0, 68, 0.12));
+  animation: love-float 4.8s ease-in-out infinite;
+}
+.love-float:nth-child(2n) { animation-delay: -1.4s; }
+.love-float:nth-child(3n) { animation-delay: -2.6s; }
+
+@keyframes love-float {
+  0%, 100% { transform: translateY(0) rotate(-4deg); }
+  50% { transform: translateY(-14px) rotate(5deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .love-float { animation: none; }
+}
+
 /* ---------------------------------------------------------------------------
    Telón de teatro: overlay fijo sobre el canvas 3D (nunca se mueve)
    --------------------------------------------------------------------------- */

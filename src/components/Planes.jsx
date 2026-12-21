@@ -1,9 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { PLANES_INICIALES } from '../data/contenido'
-import { escuchar, guardarDoc, actualizar, borrar } from '../lib/db'
-import { arrayRemove, arrayUnion } from 'firebase/firestore'
-import HourlyCalendar, { HORAS } from './HourlyCalendar'
+import { actualizar, borrar } from '../lib/db'
+import { HORAS } from './Horarios'
 
 const PRIOR = { alta: 'bg-rosa text-white', media: 'bg-dorado text-tinta', baja: 'bg-white border text-tinta' }
 const CAT_EMOJI = { estadio: '🏟️', futbol: '⚽', postres: '🧁', pelis: '🎬', iglesia: '⛪', selva: '🍃', barca: '🔵🔴', musica: '🎸', perritos: '🐶', paseo: '🎡', correr: '🏃', citas: '💑' }
@@ -116,62 +114,16 @@ function Calendar({ planes, selected, onSelect }) {
           )
         })}
       </div>
-      <p className="text-xs text-tinta/50 mt-3 font-ui">Toca un día para ver las horas libres y asignar un plan.</p>
+      <p className="text-xs text-tinta/50 mt-3 font-ui">Toca un día para usarlo al agregar un plan. Las horas libres están en <a href="#horarios" className="underline text-rosa">Nuestros horarios</a>.</p>
     </div>
   )
 }
 
-export default function Planes() {
-  const [planes, setPlanes] = useState(() => {
-    const saved = localStorage.getItem('eve-planes')
-    if (saved) try { return JSON.parse(saved) } catch {}
-    return PLANES_INICIALES
-  })
+export default function Planes({ planes, setPlanes, remoto, agregarPlan }) {
   const [filtro, setFiltro] = useState('')
   const [nuevo, setNuevo] = useState({ titulo: '', prior: 'media', fecha: '', categoria: 'postres', hora: '' })
   const [selFecha, setSelFecha] = useState('')
-  const [remoto, setRemoto] = useState(false)
   const [editandoId, setEditandoId] = useState(null)
-  // Horas ocupadas de cada uno, como "2026-11-24T18:00".
-  const [ocupados, setOcupados] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('eve-ocupados'))
-      if (Array.isArray(saved?.ivan) && Array.isArray(saved?.cheva)) return saved
-    } catch {}
-    return { ivan: [], cheva: [] }
-  })
-
-  useEffect(() => {
-    const unsub = escuchar('planes', (docs, err) => {
-      if (err || !docs) { setRemoto(false); return }
-      setRemoto(true)
-      if (docs.length === 0) {
-        PLANES_INICIALES.forEach((p) => guardarDoc('planes', p.id, p).catch(() => {}))
-        return
-      }
-      setPlanes(docs)
-    })
-    return unsub
-  }, [])
-
-  useEffect(() => {
-    if (!remoto) localStorage.setItem('eve-planes', JSON.stringify(planes))
-  }, [planes, remoto])
-
-  // Los horarios se comparten en Firestore (horarios/ivan y horarios/cheva).
-  // Si no hay permiso, quedan solo en este navegador.
-  useEffect(() => escuchar('horarios', (docs) => {
-    if (!docs) return
-    setOcupados((previo) => {
-      const nuevo = { ...previo }
-      docs.forEach((d) => { if (d.id in nuevo && Array.isArray(d.horas)) nuevo[d.id] = d.horas })
-      return nuevo
-    })
-  }), [])
-
-  useEffect(() => {
-    try { localStorage.setItem('eve-ocupados', JSON.stringify(ocupados)) } catch {}
-  }, [ocupados])
 
   const toggleHecho = (id) => {
     const x = planes.find((y) => y.id === id)
@@ -179,15 +131,6 @@ export default function Planes() {
     const hecho = !x.hecho
     setPlanes((p) => p.map((y) => (y.id === id ? { ...y, hecho } : y)))
     if (remoto) actualizar('planes', id, { hecho }).catch(() => {})
-  }
-
-  const toggleOcupado = (persona, hora) => {
-    if (!(persona in ocupados) || !selFecha) return
-    const key = `${selFecha}T${hora}`
-    const ya = ocupados[persona].includes(key)
-    setOcupados((o) => ({ ...o, [persona]: ya ? o[persona].filter((k) => k !== key) : [...o[persona], key] }))
-    guardarDoc('horarios', persona, { horas: ya ? arrayRemove(key) : arrayUnion(key) })
-      .catch((e) => console.warn('El horario se guardó solo en este navegador:', e.message))
   }
 
   const guardarPlan = (id, cambios) => {
@@ -203,18 +146,8 @@ export default function Planes() {
 
   const agregar = () => {
     if (!nuevo.titulo.trim()) return
-    const id = 'p' + Date.now()
-    const plan = { id, ...nuevo, fecha: nuevo.fecha || selFecha, hecho: false }
-    setPlanes((p) => [plan, ...p])
-    if (remoto) guardarDoc('planes', id, plan).catch(() => {})
+    agregarPlan({ ...nuevo, fecha: nuevo.fecha || selFecha })
     setNuevo({ titulo: '', prior: 'media', fecha: selFecha || '', categoria: 'postres', hora: '' })
-  }
-
-  const agregarPlanAHora = (plan) => {
-    const id = 'p' + Date.now()
-    const p = { id, ...plan, fecha: selFecha, hecho: false }
-    setPlanes((pp) => [p, ...pp])
-    if (remoto) guardarDoc('planes', id, p).catch(() => {})
   }
 
   const porHacer = planes.filter(p => !p.hecho).sort((a,b)=> (ORDEN_PRIOR[a.prior] ?? 1) - (ORDEN_PRIOR[b.prior] ?? 1))
@@ -306,15 +239,6 @@ export default function Planes() {
 
         <div className="space-y-4 lg:sticky lg:top-20">
           <Calendar planes={planes} selected={selFecha} onSelect={setSelFecha} />
-          {selFecha && (
-            <HourlyCalendar
-              fecha={selFecha}
-              onPlan={agregarPlanAHora}
-              onToggleOcupado={toggleOcupado}
-              ocupados={ocupados}
-              planes={planes}
-            />
-          )}
         </div>
       </div>
     </section>

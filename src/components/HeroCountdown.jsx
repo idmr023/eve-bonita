@@ -23,14 +23,33 @@ export default function HeroCountdown() {
 
   return (
     <section id="cuenta" className="relative min-h-[88vh] flex flex-col items-center justify-center px-4 pt-20 pb-10 text-center overflow-hidden">
-      {/* halo dorado iglesia/biblia */}
-      <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-[900px] h-[520px] bg-gradient-to-b from-dorado/25 via-rosa-claro/15 to-transparent rounded-full blur-3xl" />
+      {/* celebración de nuestro primer mes */}
+      <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-[900px] h-[520px] bg-gradient-to-b from-dorado/25 via-rosa-claro/20 to-transparent rounded-full blur-3xl" />
+      <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
+        <span className="love-float absolute left-[8%] top-[18%] text-3xl md:text-4xl">♥</span>
+        <span className="love-float absolute left-[17%] bottom-[24%] text-2xl md:text-3xl">💋</span>
+        <span className="love-float absolute right-[10%] top-[20%] text-3xl md:text-5xl">💋</span>
+        <span className="love-float absolute right-[20%] bottom-[28%] text-2xl md:text-3xl text-rosa">♥</span>
+        <span className="love-float absolute left-[28%] top-[12%] text-xl text-dorado">♡</span>
+        <span className="love-float absolute right-[32%] top-[15%] text-xl text-dorado">♡</span>
+      </div>
 
       <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7 }} className="relative z-10 max-w-3xl w-full">
-        <p className="font-hand text-2xl md:text-3xl text-rosa rotate-[-1deg]">para mi Cheva hermosa —</p>
-        <h1 className="font-display font-bold leading-[0.9] text-[44px] md:text-[72px] text-tinta mt-2">
-          faltan <span className="text-rosa inline-block rotate-[-1deg]">poquitos</span> <br /> para vernos
+        <motion.p
+          initial={{ scale: 0.8, rotate: -3 }}
+          animate={{ scale: 1, rotate: -1 }}
+          transition={{ delay: 0.15, type: 'spring', stiffness: 180 }}
+          className="mx-auto w-fit rounded-full border border-rosa-claro bg-white/90 px-5 py-2 font-hand text-xl md:text-2xl text-rosa shadow-sm"
+        >
+          30 días llenos de corazones y besitos 💗
+        </motion.p>
+        <h1 className="font-display font-bold leading-[0.92] text-[48px] md:text-[78px] text-tinta mt-5">
+          Feliz <span className="relative inline-block text-rosa rotate-[-2deg]">
+            primer mes
+            <span className="absolute -right-7 -top-6 text-2xl md:text-3xl">💋</span>
+          </span>
         </h1>
+        <p className="mt-5 font-hand text-2xl md:text-3xl text-tinta/75">para ti, mi Cheva hermosa ♥</p>
         <p className="mt-4 font-ui text-tinta/70">
           <span className="inline-flex items-center gap-2 bg-white border border-rosa-claro px-4 py-2 rounded-full text-sm shadow-sm">
             <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse" /> {fechaLinda} • {NOMBRES.el} espera a {NOMBRES.apodo}

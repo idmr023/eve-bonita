@@ -58,7 +58,7 @@ permitir la lectura y creación de mensajes sin iniciar sesión; esto permite a
 cualquiera acceder directamente a la colección. Si los permisos no permiten el
 acceso, el chat muestra un error. No modifiques las reglas de otras colecciones.
 
-El horario de cada uno (sección Planes) se guarda en la colección `horarios`,
+El horario de cada uno (sección Nuestros horarios) se guarda en la colección `horarios`,
 documentos `ivan` y `cheva`, campo `horas` (lista de `"AAAA-MM-DDTHH:00"`
 ocupadas). Sin permiso de lectura y escritura ahí, cada horario queda solo en
 el navegador donde se marcó y la otra persona no lo ve.
