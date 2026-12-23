@@ -6,7 +6,7 @@ import { ESCALA_CHEVA } from './Avatar'
 import { ESCALA_ESTADIO } from './Estadio'
 import { sonarAterrizaje, sonarPaso, sonarSalto } from './sonidos'
 
-// Quien juega es Cheva. Primera persona: la cámara va en sus ojos.
+// Quien juega es Cheva o Iván (miden lo mismo). Primera persona: la cámara va en sus ojos.
 // Tercera persona (tecla C): la cámara va detrás de ella, sobre su hombro.
 // Caminar con WASD / flechas o el joystick; mirar con el mouse (bloqueado con
 // un clic) o arrastrando el dedo.
@@ -51,7 +51,7 @@ const anguloHacia = (desde, hasta) => {
   return Math.atan2(Math.sin(d), Math.cos(d))
 }
 
-export default function Jugador({ lugar, desde, vista, estado, activo, entrada, onApuntar, onUsar, onCelular, onIrA, onMover, onCambiarVista }) {
+export default function Jugador({ personaje, lugar, desde, vista, estado, activo, entrada, onApuntar, onUsar, onCelular, onIrA, onMover, onCambiarVista }) {
   const { camera, gl, scene } = useThree()
   const setEvents = useThree((s) => s.setEvents)
   const pitch = useRef(0)
@@ -87,7 +87,7 @@ export default function Jugador({ lugar, desde, vista, estado, activo, entrada, 
   }, [camera, setEvents])
 
   useEffect(() => {
-    const inicio = inicioDe(lugar, desde)
+    const inicio = inicioDe(lugar, desde, personaje)
     estado.current.pos.set(...inicio.pos)
     estado.current.yaw = inicio.yaw
     estado.current.rumbo = inicio.yaw + Math.PI
@@ -100,7 +100,7 @@ export default function Jugador({ lugar, desde, vista, estado, activo, entrada, 
     apuntado.current = null
     cb.current.onApuntar?.(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lugar, estado])
+  }, [lugar, estado, personaje])
 
   useEffect(() => {
     const bloqueado = () => document.pointerLockElement === gl.domElement

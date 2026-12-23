@@ -157,4 +157,17 @@ export const INICIOS = {
   'camerino<palco': { pos: [-5.3, 0, -1], yaw: -Math.PI / 2 },
 }
 
-export const inicioDe = (lugar, desde) => INICIOS[`${lugar}<${desde}`] || INICIOS[lugar]
+// Iván aparece un paso al costado, para no salir encima de Cheva si entran juntos.
+const AL_COSTADO = 0.8
+export function inicioDe(lugar, desde, personaje) {
+  const inicio = INICIOS[`${lugar}<${desde}`] || INICIOS[lugar]
+  if (personaje !== 'ivan') return inicio
+  const [x, y, z] = inicio.pos
+  const { limitar, salidas } = LUGARES[lugar]
+  for (const lado of [AL_COSTADO, -AL_COSTADO]) {
+    const p = { x: x + Math.cos(inicio.yaw) * lado, y, z: z - Math.sin(inicio.yaw) * lado }
+    limitar(p)
+    if (Math.hypot(p.x - x, p.z - z) > AL_COSTADO / 2 && !salidas.some((s) => s.si(p))) return { ...inicio, pos: [p.x, y, p.z] }
+  }
+  return inicio
+}

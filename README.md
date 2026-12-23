@@ -14,9 +14,29 @@ VITE_FIREBASE_STORAGE_BUCKET=
 VITE_FIREBASE_MESSAGING_SENDER_ID=
 VITE_FIREBASE_APP_ID=
 VITE_FIREBASE_MEASUREMENT_ID=
+VITE_FIREBASE_DATABASE_URL=
 ```
 
 Reinicia Vite después de modificar el archivo. No compartas el archivo `.env`.
+
+## Dos personas en el estadio
+
+Al entrar se elige con quién jugar (Cheva o Iván; se recuerda en el navegador y se
+cambia con el botón 🧍). Si los dos entran, cada uno desde su pantalla, se ven
+caminar en vivo cuando están en la misma sala. La pelota todavía es de cada pantalla.
+
+Usa **Realtime Database**, aparte de Firestore:
+
+1. En la consola de Firebase: Compilación → Realtime Database → Crear base de datos.
+2. En la pestaña Reglas, pega el contenido de `database.rules.json` y publica. Si esa
+   base ya se usa para otra cosa, agrega solo la parte `estadio`: pegarlo todo
+   reemplaza las reglas anteriores.
+3. Copia su URL (`https://….firebaseio.com` o `https://….firebasedatabase.app`) en
+   `VITE_FIREBASE_DATABASE_URL`, reinicia Vite y vuelve a desplegar.
+
+Sin esa variable la página funciona igual, pero cada uno juega solo. No hay inicio de
+sesión: cualquiera con el enlace puede entrar como Cheva o como Iván y ver en qué sala
+están. Si un personaje se abre en dos pantallas, se ve el que entró al último.
 
 ## Chat
 

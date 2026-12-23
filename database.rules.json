@@ -1,0 +1,27 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "estadio": {
+      "jugadores": {
+        "$personaje": {
+          ".read": "$personaje === 'cheva' || $personaje === 'ivan'",
+          "$sesion": {
+            ".write": "($personaje === 'cheva' || $personaje === 'ivan') && $sesion.length < 40",
+            ".validate": "newData.hasChildren(['desde', 'l', 'x', 'y', 'z', 'r'])",
+            "desde": { ".validate": "newData.isNumber() && newData.val() <= now" },
+            "l": { ".validate": "newData.isString() && newData.val().length < 20" },
+            "x": { ".validate": "newData.isNumber()" },
+            "y": { ".validate": "newData.isNumber()" },
+            "z": { ".validate": "newData.isNumber()" },
+            "r": { ".validate": "newData.isNumber()" },
+            "v": { ".validate": "newData.isNumber()" },
+            "s": { ".validate": "newData.isBoolean()" },
+            "c": { ".validate": "newData.isString() && newData.val().length < 20" },
+            "$otro": { ".validate": false }
+          }
+        }
+      }
+    }
+  }
+}

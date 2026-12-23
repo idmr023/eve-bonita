@@ -39,6 +39,10 @@ import { estaEnSilencio, ponerSilencio, sonarClic, sonarMoneda, sonarNo, sonarPu
 import Jugador from './estadio/Jugador'
 import ControlesTactiles from './estadio/ControlesTactiles'
 import { ContenidoNube } from './estadio/Cheva'
+import Companero from './estadio/Companero'
+import ElegirPersonaje, { NOMBRE_DE } from './components/ElegirPersonaje'
+import usePareja from './hooks/usePareja'
+import { guardarPersonaje, leerPersonaje, otroPersonaje } from './lib/pareja'
 import AvatarCheva, { crearEstadoJugador } from './estadio/Avatar'
 import { VISTA_GENERAL, ZONAS, zonaPorAncla, zonaPorId } from './estadio/zonas'
 
@@ -102,7 +106,7 @@ function Camara({ foco, onLlegada }) {
   return null
 }
 
-function Escena({ calidad, modo, lugar, desde, vista, foco, fotos, planes, planesOps, planNuevo, cartas, dias, barra, casilleroAbierto, capituloTV, deudas, apuntada, apuntadoCerca, festejo, camiseta, setCamiseta, nube, setNube, onElegir, onLlegada, jugador, estado }) {
+function Escena({ calidad, modo, lugar, desde, vista, foco, fotos, planes, planesOps, planNuevo, cartas, dias, barra, casilleroAbierto, capituloTV, deudas, apuntada, apuntadoCerca, festejo, camiseta, setCamiseta, nube, setNube, onElegir, onLlegada, jugador, estado, personaje, otro, otroVivo }) {
   const aereo = modo === 'aereo'
   const primeraPersona = !aereo && vista === 'primera'
   return (
@@ -154,8 +158,16 @@ function Escena({ calidad, modo, lugar, desde, vista, foco, fotos, planes, plane
         </>
       )}
 
-      {/* Cheva: la maneja quien juega. En primera persona no se ve (vas en sus ojos). */}
+      {/* La otra persona, si está en esta misma sala. El palco queda dentro del estadio: se ven por el vidrio. */}
+      {otro && (otro.lugar === lugar || (enEstadio(otro.lugar) && enEstadio(lugar))) && (
+        <Suspense fallback={null}>
+          <Companero key={otro.id} vivo={otroVivo} personaje={otroPersonaje(personaje)} nombre={NOMBRE_DE[otroPersonaje(personaje)]} camiseta={otro.camiseta} />
+        </Suspense>
+      )}
+
+      {/* Mi personaje: lo maneja quien juega. En primera persona no se ve (vas en sus ojos). */}
       <AvatarCheva
+        personaje={personaje}
         estado={estado}
         visible={!primeraPersona}
         camiseta={camiseta}
@@ -179,7 +191,7 @@ function Escena({ calidad, modo, lugar, desde, vista, foco, fotos, planes, plane
           <Camara foco={foco} onLlegada={onLlegada} />
         </>
       ) : (
-        <Jugador lugar={lugar} desde={desde} vista={vista} estado={estado} {...jugador} />
+        <Jugador personaje={personaje} lugar={lugar} desde={desde} vista={vista} estado={estado} {...jugador} />
       )}
 
       {/* Resplandor de reflectores, pantallas y bengalas (en celular no, por rendimiento). */}
@@ -351,6 +363,9 @@ export default function App() {
   const [fotoVista, setFotoVista] = useState(null)
   // Celular: null (guardado), 'vista' (en la mano, con los últimos mensajes) o 'chat' (acercado, con el chat).
   const [celular, setCelular] = useState(null)
+  // Con quién se juega ('cheva' o 'ivan'). La primera vez se pregunta.
+  const [personaje, setPersonaje] = useState(leerPersonaje)
+  const [eligiendo, setEligiendo] = useState(() => !personaje)
   // #ludo abre la partida directo (sirve para mandarle el enlace al otro).
   const [ludo, setLudo] = useState(() => anclaActual() === 'ludo')
   const [fundido, setFundido] = useState(false)
@@ -584,7 +599,7 @@ export default function App() {
 
   const zonaAbierta = abierta && zonaPorId(abierta)
   const caminando = modo === 'caminar'
-  const activo = caminando && !zonaAbierta && !fotoVista && !fundido && !fichaVista && !cartaVista && !celular && !ludo
+  const activo = caminando && !zonaAbierta && !fotoVista && !fundido && !fichaVista && !cartaVista && !celular && !ludo && !eligiendo
   const sacarCelular = useCallback(() => { soltarMouse(); setCelular('vista') }, [])
   // Al guardar el celular el control vuelve solo a Cheva: sin foco en el chat y con el mouse capturado.
   const guardarCelular = useCallback(() => {
@@ -598,6 +613,9 @@ export default function App() {
   const cerrarLudo = useCallback(() => setLudo(false), [])
   // Con un panel encima no hace falta seguir dibujando el estadio.
   const enPausa = !!zonaAbierta || celular === 'chat' || ludo
+  const { otro, otroVivo, repetido } = usePareja({ personaje, estado: estadoJugador, lugar, camiseta, quieto: !activo })
+  const elegirPersonaje = (p) => { guardarPersonaje(p); setPersonaje(p); setEligiendo(false) }
+  const cerrarEleccion = useCallback(() => setEligiendo(false), [])
 
   // Al abrir la sección de música se calla el bombo para que no suenen dos canciones.
   const { parar } = barra
@@ -650,6 +668,9 @@ export default function App() {
               festejo={festejo}
               apuntadoCerca={apuntado && !apuntado.lejos ? apuntado : null}
               estado={estadoJugador}
+              personaje={personaje || 'cheva'}
+              otro={otro}
+              otroVivo={otroVivo}
               foco={foco}
               fotos={fotos}
               camiseta={camiseta}
@@ -698,7 +719,7 @@ export default function App() {
       )}
       {caminando && vista === 'primera' && nube && lugar === 'estadio' && (
         <div className="absolute left-3 top-28 z-30 md:left-5">
-          <ContenidoNube onCerrar={() => setNube(false)} camiseta={camiseta} setCamiseta={setCamiseta} />
+          <ContenidoNube personaje={personaje || 'cheva'} onCerrar={() => setNube(false)} camiseta={camiseta} setCamiseta={setCamiseta} />
         </div>
       )}
 
@@ -710,6 +731,15 @@ export default function App() {
             <h1 className="font-display font-bold text-lg md:text-2xl leading-tight">
               {TITULOS[lugar]}
             </h1>
+            {otro && (
+              <p role="status" className="mt-1 flex flex-wrap items-center gap-2 text-xs text-white/90">
+                <span>🟢 {NOMBRE_DE[otroPersonaje(personaje)]} {otro.lugar === lugar ? 'está aquí contigo' : `está en: ${TITULOS[otro.lugar] || 'otro lugar'}`}</span>
+                {activo && otro.lugar !== lugar && TITULOS[otro.lugar] && (
+                  <button type="button" onClick={() => irALugar(otro.lugar)} className="rounded-full bg-rosa px-2.5 py-0.5 font-bold text-white hover:bg-rosa/90">Ir ahí</button>
+                )}
+              </p>
+            )}
+            {repetido && <p role="status" className="mt-1 max-w-xs text-xs text-dorado">⚠️ {NOMBRE_DE[personaje]} se abrió en otra pantalla: aquí ya no te ven. Cambia de personaje o cierra la otra.</p>}
           </div>
           <div className="pointer-events-auto flex flex-col items-end gap-2 md:flex-row">
             {!caminando && foco && !zonaAbierta && (
@@ -722,6 +752,10 @@ export default function App() {
                 {vista === 'primera' ? '🎥 3ª persona (C)' : '👀 1ª persona (C)'}
               </button>
             )}
+            <button type="button" onClick={() => { soltarMouse(); setEligiendo(true) }} title="Cambiar de personaje"
+              className="rounded-full bg-white/90 px-4 py-2 text-sm font-bold text-tinta shadow-lg hover:bg-white">
+              🧍 {NOMBRE_DE[personaje || 'cheva']}
+            </button>
             <button type="button" onClick={sacarCelular} title="Sacar el celular (E)" aria-label="Sacar el celular"
               className="rounded-full bg-white/90 px-3 py-2 text-sm font-bold text-tinta shadow-lg hover:bg-white">
               📱
@@ -737,7 +771,7 @@ export default function App() {
             {lugar === 'estadio' && (
               <button type="button" aria-pressed={nube} onClick={() => setNube((v) => !v)}
                 className={`rounded-full px-4 py-2 text-sm font-bold shadow-lg transition ${nube ? 'bg-rosa text-white' : 'bg-white/90 text-tinta hover:bg-white'}`}>
-                💭 Lo que ama {NOMBRES.apodo}
+                💭 Lo que ama {NOMBRE_DE[personaje || 'cheva']}
               </button>
             )}
           </div>
@@ -782,6 +816,7 @@ export default function App() {
           </Panel>
         )}
         {celular && <Celular key="celular" etapa={celular} onAbrir={abrirChat} onCerrar={guardarCelular} />}
+        {eligiendo && <ElegirPersonaje key="elegir" actual={personaje} onElegir={elegirPersonaje} onCerrar={cerrarEleccion} />}
         {ludo && <Ludo key="ludo" onCerrar={cerrarLudo} />}
         {fotoVista && <VerFoto key="foto" foto={fotoVista} onCerrar={() => setFotoVista(null)} />}
         {cartaVista && <VerCarta key="carta" carta={cartaVista} onCerrar={() => setCartaVista(null)} />}

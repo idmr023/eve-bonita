@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Html, RoundedBox, Text, useCursor } from '@react-three/drei'
 import * as THREE from 'three'
-import { GUSTOS_CHEVA } from '../data/contenido'
+import { GUSTOS_CHEVA, GUSTOS_IVAN, NOMBRES } from '../data/contenido'
 
 const PIEL = '#FFD9B8'
 const PIEL_SOMBRA = '#F2BF9A'
@@ -12,7 +12,10 @@ const PECA = '#C6866A'
 const ESTILOS_CAMISETA = {
   u: { base: '#F1E6C8', detalle: '#7A1F2B', manga: '#F1E6C8', puno: '#7A1F2B', numero: '#7A1F2B' },
   barca: { base: '#A50044', detalle: '#EDBB00', manga: '#004D98', puno: '#EDBB00', numero: '#EDBB00' },
+  // la ropa de Iván, como en la obra de la tele
+  ivan: { base: '#2B2D42', detalle: '#FF8FA3', manga: '#2B2D42', puno: '#FF8FA3', numero: '#FF8FA3' },
 }
+const PELO_IVAN = '#111827'
 
 // La textura se envuelve alrededor del torso: el centro del lienzo es el pecho
 // y los bordes izquierdo y derecho se juntan en la espalda.
@@ -52,7 +55,7 @@ function texturaCamiseta(tipo) {
   g.font = 'bold 26px sans-serif'
   g.textAlign = 'center'
   g.textBaseline = 'middle'
-  g.fillText(tipo === 'barca' ? 'B' : 'U', ex, ey + 1)
+  g.fillText({ barca: 'B', ivan: '♥' }[tipo] || 'U', ex, ey + 1)
   // número en la espalda (partido entre los dos bordes)
   g.fillStyle = tipo === 'barca' ? '#FFFFFF' : e.numero
   g.font = 'bold 96px sans-serif'
@@ -106,7 +109,7 @@ function Brazo({ lado, refBrazo, estilo }) {
   )
 }
 
-function Cara() {
+function Cara({ pecas = true, pelo = PELO }) {
   return (
     <group>
       {[-1, 1].map((l) => {
@@ -116,7 +119,7 @@ function Cara() {
           <group key={l}>
             <mesh position={[x, y, sobreCara(x, y, -0.01)]} scale={[1, 1.3, 0.5]}><sphereGeometry args={[0.046, 14, 14]} /><meshStandardMaterial color="#3A2415" roughness={0.3} /></mesh>
             <mesh position={[x + 0.016, y + 0.022, sobreCara(x, y, 0.012)]}><sphereGeometry args={[0.013, 8, 8]} /><meshBasicMaterial color="white" /></mesh>
-            <mesh position={[x, y + 0.095, sobreCara(x, y + 0.095, 0.006)]} rotation={[0, 0, -l * 0.12]}><boxGeometry args={[0.085, 0.016, 0.02]} /><meshStandardMaterial color={PELO} /></mesh>
+            <mesh position={[x, y + 0.095, sobreCara(x, y + 0.095, 0.006)]} rotation={[0, 0, -l * 0.12]}><boxGeometry args={[0.085, pecas ? 0.016 : 0.024, 0.02]} /><meshStandardMaterial color={pelo} /></mesh>
             <mesh position={[l * 0.165, -0.06, sobreCara(l * 0.165, -0.06, 0.003)]} rotation={[0, l * 0.55, 0]}>
               <circleGeometry args={[0.05, 20]} />
               <meshBasicMaterial color="#FF8FA3" transparent opacity={0.45} depthWrite={false} />
@@ -131,7 +134,7 @@ function Cara() {
         <torusGeometry args={[0.058, 0.012, 8, 16, Math.PI]} />
         <meshStandardMaterial color="#9C3B32" />
       </mesh>
-      {PECAS.map(([x, y], i) => (
+      {pecas && PECAS.map(([x, y], i) => (
         <mesh key={i} position={[x, y, sobreCara(x, y, 0.001)]}><sphereGeometry args={[0.008, 6, 6]} /><meshStandardMaterial color={PECA} /></mesh>
       ))}
     </group>
@@ -164,9 +167,35 @@ function Pelo({ refMelena }) {
   )
 }
 
+// Pelo corto de Iván: casquete, copete hacia un lado y patillas.
+function PeloCorto() {
+  const material = <meshStandardMaterial color={PELO_IVAN} roughness={0.6} />
+  return (
+    <group>
+      <mesh position={[0, 0.03, -0.02]} rotation={[-0.35, 0, 0]} scale={[1.05, 1.07, 1.04]}>
+        <sphereGeometry args={[R_CABEZA, 28, 20, 0, Math.PI * 2, 0, Math.PI * 0.52]} />
+        {material}
+      </mesh>
+      {[-0.15, -0.05, 0.06, 0.15].map((x, i) => (
+        <mesh key={x} position={[x, 0.27 - Math.abs(x) * 0.35, 0.14]} rotation={[0.5, 0, -0.35]} scale={[1.15, 0.7, 0.9]}>
+          <sphereGeometry args={[0.085 + (i % 2) * 0.012, 12, 10]} />
+          {material}
+        </mesh>
+      ))}
+      {[-1, 1].map((l) => (
+        <mesh key={l} position={[l * 0.275, 0.07, 0.05]}><capsuleGeometry args={[0.03, 0.08, 4, 8]} />{material}</mesh>
+      ))}
+    </group>
+  )
+}
+
 // controlada: la mueve quien juega (movimiento.current.velocidad dice qué tan rápido camina).
 // Si no, se queda en su sitio y se voltea a mirar la cámara.
-export function ChevaModelo({ camiseta = 'u', onElegir, controlada = false, movimiento, conBalon = true }) {
+// personaje 'ivan': el mismo cuerpo y la misma forma de caminar, con su pelo y su ropa.
+export function ChevaModelo({ personaje = 'cheva', camiseta: pedida = 'u', onElegir, controlada = false, movimiento, conBalon = true }) {
+  const esIvan = personaje === 'ivan'
+  const camiseta = esIvan ? 'ivan' : pedida === 'barca' ? 'barca' : 'u'
+  const pantalon = esIvan ? '#3B4A6B' : '#7D8597'
   const raiz = useRef()
   const torso = useRef()
   const cabeza = useRef()
@@ -179,8 +208,8 @@ export function ChevaModelo({ camiseta = 'u', onElegir, controlada = false, movi
   const [encima, setEncima] = useState(false)
   useCursor(encima)
 
-  const texturas = useMemo(() => ({ u: texturaCamiseta('u'), barca: texturaCamiseta('barca') }), [])
-  useEffect(() => () => { texturas.u.dispose(); texturas.barca.dispose() }, [texturas])
+  const texturas = useMemo(() => (esIvan ? { ivan: texturaCamiseta('ivan') } : { u: texturaCamiseta('u'), barca: texturaCamiseta('barca') }), [esIvan])
+  useEffect(() => () => Object.values(texturas).forEach((t) => t.dispose()), [texturas])
   const estilo = ESTILOS_CAMISETA[camiseta]
 
   const perfilTorso = useMemo(() => [
@@ -232,21 +261,21 @@ export function ChevaModelo({ camiseta = 'u', onElegir, controlada = false, movi
   return (
     <group
       ref={raiz}
-      onClick={(e) => { if (e.delta > 4) return; e.stopPropagation(); onElegir?.('cheva') }}
+      onClick={(e) => { if (e.delta > 4) return; e.stopPropagation(); onElegir?.(personaje) }}
       onPointerOver={(e) => { e.stopPropagation(); setEncima(true) }}
       onPointerOut={() => setEncima(false)}
     >
       {/* piernas: pantalón suelto y zapatillas, giran desde la cadera al caminar */}
       {[-1, 1].map((l) => (
         <group key={l} ref={l < 0 ? piernaDer : piernaIzq} position={[l * 0.14, 0.92, 0]}>
-          <mesh position={[0, -0.4, 0]}><cylinderGeometry args={[0.15, 0.19, 0.84, 16]} /><meshStandardMaterial color="#7D8597" roughness={0.9} /></mesh>
+          <mesh position={[0, -0.4, 0]}><cylinderGeometry args={[0.15, 0.19, 0.84, 16]} /><meshStandardMaterial color={pantalon} roughness={0.9} /></mesh>
           <group position={[0, -0.85, 0.05]}>
             <RoundedBox args={[0.22, 0.14, 0.38]} radius={0.05} smoothness={3}><meshStandardMaterial color="#FAFAF5" /></RoundedBox>
             <mesh position={[0, -0.055, 0]}><boxGeometry args={[0.23, 0.035, 0.39]} /><meshStandardMaterial color={estilo.detalle} /></mesh>
           </group>
         </group>
       ))}
-      <mesh position={[0, 1.0, 0]}><cylinderGeometry args={[0.3, 0.31, 0.3, 24]} /><meshStandardMaterial color="#7D8597" roughness={0.9} /></mesh>
+      <mesh position={[0, 1.0, 0]}><cylinderGeometry args={[0.3, 0.31, 0.3, 24]} /><meshStandardMaterial color={pantalon} roughness={0.9} /></mesh>
 
       {/* camiseta */}
       <group ref={torso} position={[0, 1.1, 0]}>
@@ -255,7 +284,7 @@ export function ChevaModelo({ camiseta = 'u', onElegir, controlada = false, movi
           <meshStandardMaterial map={texturas[camiseta]} roughness={0.8} />
         </mesh>
         <Text position={[0, 0.5, -0.235]} rotation={[0, Math.PI, 0]} fontSize={0.075} color={camiseta === 'barca' ? '#FFFFFF' : estilo.numero} anchorX="center" anchorY="middle" letterSpacing={0.1}>
-          CHEVA
+          {(esIvan ? NOMBRES.el : NOMBRES.apodo).toUpperCase()}
         </Text>
       </group>
       <Brazo lado={-1} refBrazo={brazoDer} estilo={estilo} />
@@ -265,8 +294,8 @@ export function ChevaModelo({ camiseta = 'u', onElegir, controlada = false, movi
       <mesh position={[0, 1.85, 0]}><cylinderGeometry args={[0.075, 0.08, 0.16, 12]} /><meshStandardMaterial color={PIEL} /></mesh>
       <group ref={cabeza} position={[0, 2.15, 0]}>
         <mesh scale={ESC_CABEZA}><sphereGeometry args={[R_CABEZA, 32, 32]} /><meshStandardMaterial color={PIEL} roughness={0.7} /></mesh>
-        <Cara />
-        <Pelo refMelena={melena} />
+        <Cara pecas={!esIvan} pelo={esIvan ? PELO_IVAN : PELO} />
+        {esIvan ? <PeloCorto /> : <Pelo refMelena={melena} />}
       </group>
 
       {conBalon && <Balon position={[0.48, 0.16, 0.3]} />}
@@ -275,21 +304,22 @@ export function ChevaModelo({ camiseta = 'u', onElegir, controlada = false, movi
 }
 
 // Contenido de la nube: sus gustos y el cambio de camiseta.
-export function ContenidoNube({ onCerrar, camiseta, setCamiseta }) {
+export function ContenidoNube({ personaje = 'cheva', onCerrar, camiseta, setCamiseta }) {
+  const esIvan = personaje === 'ivan'
   return (
     <div className="relative w-[min(320px,70vw)] rounded-[28px] bg-white/95 p-3 pt-2 shadow-xl">
       <div className="relative flex items-center justify-between gap-2 mb-2">
-        <p className="font-display font-bold text-tinta">💭 Lo que ama Cheva</p>
+        <p className="font-display font-bold text-tinta">💭 Lo que ama {esIvan ? NOMBRES.el : NOMBRES.apodo}</p>
         <button type="button" onClick={onCerrar} aria-label="Cerrar la nube de gustos" className="grid h-7 w-7 place-items-center rounded-full bg-crema text-tinta/60 hover:bg-rosa hover:text-white">✕</button>
       </div>
       <div className="flex flex-wrap gap-1">
-        {GUSTOS_CHEVA.map((g) => (
-          <span key={g.id} title={g.desc} className="rounded-full border bg-white px-2 py-0.5 text-[11px] font-semibold text-tinta" style={{ borderColor: g.color }}>
+        {(esIvan ? GUSTOS_IVAN : GUSTOS_CHEVA).map((g) => (
+          <span key={g.label} title={g.desc} className="rounded-full border bg-white px-2 py-0.5 text-[11px] font-semibold text-tinta" style={{ borderColor: g.color || '#FF8FA3' }}>
             {g.emoji} {g.label}
           </span>
         ))}
       </div>
-      <div className="mt-2 flex items-center gap-1 text-[11px]">
+      {!esIvan && <div className="mt-2 flex items-center gap-1 text-[11px]">
         <span className="text-tinta/60 font-semibold mr-1">Camiseta:</span>
         {[['u', '🟡🔴 La U'], ['barca', '🔵🔴 Barça']].map(([id, texto]) => (
           <button key={id} type="button" aria-pressed={camiseta === id} onClick={() => setCamiseta(id)}
@@ -297,7 +327,7 @@ export function ContenidoNube({ onCerrar, camiseta, setCamiseta }) {
             {texto}
           </button>
         ))}
-      </div>
+      </div>}
     </div>
   )
 }
