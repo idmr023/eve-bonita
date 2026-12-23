@@ -154,7 +154,7 @@ function Escena({ calidad, modo, lugar, desde, vista, foco, fotos, planes, plane
             <Fixture dias={dias} />
             <Fuegos />
           </Estadio>
-          <Pelota estado={estado} activo={!aereo && lugar === 'estadio'} />
+          <Pelota estado={estado} activo={!aereo && lugar === 'estadio'} acompanado={!!otro && enEstadio(otro.lugar)} />
         </>
       )}
 

@@ -3,6 +3,22 @@
     ".read": false,
     ".write": false,
     "estadio": {
+      "pelota": {
+        ".read": true,
+        ".write": "newData.exists()",
+        ".validate": "newData.hasChildren(['de', 'n', 'x', 'y', 'z', 'vx', 'vy', 'vz', 'g', 'k'])",
+        "de": { ".validate": "newData.isString() && newData.val().length < 40" },
+        "n": { ".validate": "newData.isNumber() && newData.val() < 1000000000 && (!data.exists() || newData.val() >= data.val())" },
+        "x": { ".validate": "newData.isNumber()" },
+        "y": { ".validate": "newData.isNumber()" },
+        "z": { ".validate": "newData.isNumber()" },
+        "vx": { ".validate": "newData.isNumber()" },
+        "vy": { ".validate": "newData.isNumber()" },
+        "vz": { ".validate": "newData.isNumber()" },
+        "g": { ".validate": "newData.isNumber()" },
+        "k": { ".validate": "newData.isNumber()" },
+        "$otro": { ".validate": false }
+      },
       "jugadores": {
         "$personaje": {
           ".read": "$personaje === 'cheva' || $personaje === 'ivan'",

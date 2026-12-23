@@ -79,3 +79,23 @@ export function publicar(personaje, sesion, leer) {
     remove(mio).catch(() => {})
   }
 }
+
+// La pelota compartida: estadio/pelota
+//   { de: sesión que la mueve, n: número de turno, x, y, z, vx, vy, vz, g: 1 si está en la red, k: patada (0 no, 1 suave, 2 fuerte) }
+// cb recibe lo guardado, o null si nadie la pateó todavía.
+export function conectarPelota(cb) {
+  if (!base) return null
+  const nodo = ref(base, 'estadio/pelota')
+  let conectado = false
+  let permitido = true
+  const dejarConexion = onValue(ref(base, '.info/connected'), (snap) => { conectado = snap.val() === true })
+  const dejarPelota = onValue(nodo, (snap) => cb(snap.val()), (error) => {
+    permitido = false
+    console.warn('La pelota no se comparte (¿faltan las reglas nuevas?):', error.message)
+  })
+  return {
+    // Si la otra persona pateó a la vez, las reglas pueden rechazar el envío: llega el suyo y listo.
+    enviar: (datos) => { if (conectado && permitido) set(nodo, datos).catch(() => {}) },
+    salir: () => { dejarConexion(); dejarPelota() },
+  }
+}

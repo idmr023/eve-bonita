@@ -23,7 +23,8 @@ Reinicia Vite después de modificar el archivo. No compartas el archivo `.env`.
 
 Al entrar se elige con quién jugar (Cheva o Iván; se recuerda en el navegador y se
 cambia con el botón 🧍). Si los dos entran, cada uno desde su pantalla, se ven
-caminar en vivo cuando están en la misma sala. La pelota todavía es de cada pantalla.
+caminar en vivo cuando están en la misma sala. La pelota es la misma para los dos: la
+mueve quien la pateó último y los goles se celebran en ambas pantallas.
 
 Usa **Realtime Database**, aparte de Firestore:
 
