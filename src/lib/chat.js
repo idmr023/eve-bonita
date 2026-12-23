@@ -117,6 +117,11 @@ export function lluviaPara(texto) {
   return LLUVIAS.find(({ patron }) => patron.test(limpio))?.emojis || null
 }
 
+// Texto que deben escribir los fuegos artificiales para un mensaje, o null si no toca.
+export function fuegosPara(texto) {
+  return /te amo|te quiero|siempre juntos/.test(sinAcentos(texto) || '') ? 'SIEMPRE JUNTOS' : null
+}
+
 export const PREGUNTAS = [
   '¿Cuál es tu recuerdo favorito de nosotros?',
   '¿Qué fue lo primero que pensaste de mí?',

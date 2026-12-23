@@ -1,12 +1,15 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import App from './App.jsx'
-import Admin from './admin/Admin.jsx'
-import Cartitas from './components/Cartitas.jsx'
-import Chat from './components/Chat.jsx'
-import ChatFlotante from './components/ChatFlotante.jsx'
+import perezoso from './lib/perezoso.jsx'
 import useRuta from './hooks/useRuta.js'
 import './index.css'
+
+// Cada ruta baja solo su parte: el chat y las cartitas no cargan el estadio 3D.
+const App = perezoso(() => import('./App.jsx'), <div className="h-[100dvh] w-full bg-noche" />)
+const Admin = perezoso(() => import('./admin/Admin.jsx'))
+const Cartitas = perezoso(() => import('./components/Cartitas.jsx'))
+const Chat = perezoso(() => import('./components/Chat.jsx'))
+const ChatFlotante = perezoso(() => import('./components/ChatFlotante.jsx'))
 
 function Root() {
   const ruta = useRuta()
@@ -15,7 +18,8 @@ function Root() {
   const esChat = ruta === '/chat' || ruta.startsWith('/chat/')
   if (esAdmin) return <Admin />
   if (esChat) return <Chat />
-  return <>{esCartitas ? <Cartitas /> : <App />}<ChatFlotante /></>
+  // En el estadio el chat es el celular (tecla E); el botón flotante queda para las cartitas.
+  return esCartitas ? <><Cartitas /><ChatFlotante /></> : <App />
 }
 
 ReactDOM.createRoot(document.getElementById('root')).render(

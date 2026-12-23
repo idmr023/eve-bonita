@@ -14,7 +14,6 @@ VITE_FIREBASE_STORAGE_BUCKET=
 VITE_FIREBASE_MESSAGING_SENDER_ID=
 VITE_FIREBASE_APP_ID=
 VITE_FIREBASE_MEASUREMENT_ID=
-VITE_CHAT_PASSWORD=
 ```
 
 Reinicia Vite después de modificar el archivo. No compartas el archivo `.env`.
@@ -22,20 +21,14 @@ Reinicia Vite después de modificar el archivo. No compartas el archivo `.env`.
 ## Chat
 
 El enlace **Chat** y el botón flotante abren la misma conversación compartida.
-Para entrar se utiliza la contraseña configurada en `VITE_CHAT_PASSWORD`.
+No pide contraseña.
 Cada participante elige un nombre, que se recuerda
 en su navegador, y puede enviar mensajes de hasta 1000 caracteres. Se muestran
 en tiempo real los 100 mensajes más recientes; los anteriores permanecen en
-Firestore. El acceso se recuerda en la pestaña hasta cerrarla o pulsar
-**Cerrar sesión**.
+Firestore.
 
-Configura `VITE_CHAT_PASSWORD` en `.env.local` y también en el entorno de
-compilación del despliegue. Reinicia Vite después de cambiarla. Este bloqueo
-no utiliza Firebase Authentication.
-
-**Importante:** Vite incluye la contraseña en el código público del navegador.
-Cualquier visitante puede descubrirla o evitar el bloqueo. No reutilices una
-contraseña real y no consideres privada esta conversación.
+**Importante:** el chat no tiene bloqueo: cualquiera con el enlace puede leer
+y escribir. No consideres privada esta conversación.
 
 El chat usa la colección `chat_mensajes` de Cloud Firestore y documentos con
 `nombre` (texto, máximo 40 caracteres), `texto` (texto, máximo 1000 caracteres)

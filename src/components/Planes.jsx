@@ -4,7 +4,7 @@ import { actualizar, borrar } from '../lib/db'
 import { HORAS } from './Horarios'
 
 const PRIOR = { alta: 'bg-rosa text-white', media: 'bg-dorado text-tinta', baja: 'bg-white border text-tinta' }
-const CAT_EMOJI = { estadio: '🏟️', futbol: '⚽', postres: '🧁', pelis: '🎬', iglesia: '⛪', selva: '🍃', barca: '🔵🔴', musica: '🎸', perritos: '🐶', paseo: '🎡', correr: '🏃', citas: '💑' }
+export const CAT_EMOJI = { estadio: '🏟️', futbol: '⚽', postres: '🧁', pelis: '🎬', iglesia: '⛪', selva: '🍃', barca: '🔵🔴', musica: '🎸', perritos: '🐶', paseo: '🎡', correr: '🏃', citas: '💑' }
 
 const CATEGORIAS = [
   ['postres', '🧁 postre'], ['estadio', '🏟️ estadio'], ['futbol', '⚽ fútbol'], ['iglesia', '⛪ iglesia'],

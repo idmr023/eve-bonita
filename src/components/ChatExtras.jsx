@@ -12,6 +12,7 @@ const EXTENSIONES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif
 export const ESTILOS_CHAT = `
 @keyframes eb-caer { from { transform: translateY(-12vh) rotate(0deg) } to { transform: translateY(112vh) rotate(320deg) } }
 @keyframes eb-latido { 0% { transform: scale(0); opacity: 0 } 25% { transform: scale(1.25); opacity: 1 } 60% { transform: scale(.95); opacity: 1 } 100% { transform: scale(1.1); opacity: 0 } }
+@keyframes eb-velo { 0% { opacity: 0 } 8% { opacity: 1 } 80% { opacity: 1 } 100% { opacity: 0 } }
 `
 
 export function fechaLarga(mensaje) {
@@ -109,6 +110,154 @@ export function Lluvia({ emojis, onFin }) {
           {gota.emoji}
         </span>
       ))}
+    </div>
+  )
+}
+
+const DURACION_FUEGOS = 6.4
+const FIN_TEXTO = 4.8
+const COLORES_FUEGOS = ['#ff5fa2', '#ffd166', '#ffffff', '#7ee8fa', '#c77dff']
+const frenado = (u) => (1 - Math.exp(-5 * u)) / 5
+const suave = (k) => 1 - (1 - k) ** 3
+
+// Puntos que dibujan el texto, centrado en la parte alta de la pantalla.
+function puntosDeTexto(texto, ancho, alto, maximo) {
+  const lineas = ancho < 640 ? texto.split(' ') : [texto]
+  const masLarga = Math.max(...lineas.map((linea) => linea.length))
+  const tamano = Math.min((ancho * 0.9) / (masLarga * 0.68), alto * 0.16, 150)
+  const altoBanda = Math.ceil(lineas.length * tamano * 1.1 + tamano * 0.4)
+  const arriba = Math.max(0, Math.round(alto * 0.38 - altoBanda / 2))
+  const lienzo = document.createElement('canvas')
+  lienzo.width = ancho
+  lienzo.height = altoBanda
+  const ctx = lienzo.getContext('2d', { willReadFrequently: true })
+  ctx.font = `900 ${tamano}px system-ui, sans-serif`
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  lineas.forEach((linea, i) => ctx.fillText(linea, ancho / 2, altoBanda / 2 + (i - (lineas.length - 1) / 2) * tamano * 1.1))
+  const datos = ctx.getImageData(0, 0, ancho, altoBanda).data
+  let paso = Math.max(3, Math.round(tamano / 24))
+  for (;;) {
+    const puntos = []
+    for (let y = 0; y < altoBanda; y += paso) {
+      for (let x = 0; x < ancho; x += paso) {
+        if (datos[(y * ancho + x) * 4 + 3] > 128) puntos.push({ x, y: y + arriba })
+      }
+    }
+    if (puntos.length <= maximo) return puntos
+    paso += 1
+  }
+}
+
+// Fuegos artificiales cuyas chispas terminan escribiendo un texto.
+export function Fuegos({ texto, onFin }) {
+  const lienzoRef = useRef(null)
+  const onFinRef = useRef(onFin)
+  onFinRef.current = onFin
+
+  useEffect(() => {
+    const lienzo = lienzoRef.current
+    const ctx = lienzo.getContext('2d')
+    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    const ancho = window.innerWidth
+    const alto = window.innerHeight
+    const movil = ancho < 640
+    lienzo.width = ancho * dpr
+    lienzo.height = alto * dpr
+    ctx.scale(dpr, dpr)
+
+    const cohetes = [0.25, 0.5, 0.75].map((x, i) => ({ x: ancho * x, y: alto * (i === 1 ? 0.3 : 0.38), t: 0.6 + i * 0.25 }))
+    const chispas = puntosDeTexto(texto, ancho, alto, movil ? 500 : 900).map((punto) => {
+      const angulo = Math.random() * Math.PI * 2
+      const fuerza = 200 + Math.random() * 700
+      return {
+        ...punto,
+        cohete: cohetes[Math.min(2, Math.floor((punto.x / ancho) * 3))],
+        vx: Math.cos(angulo) * fuerza,
+        vy: Math.sin(angulo) * fuerza,
+        color: Math.random() < 0.2 ? '#ffffff' : Math.random() < 0.5 ? '#ff7ab8' : '#ffd166',
+        fase: Math.random() * 6.28,
+        caida: 60 + Math.random() * 160,
+        deriva: (Math.random() - 0.5) * 70,
+      }
+    })
+    const estallidos = Array.from({ length: movil ? 3 : 6 }, (_, i) => ({
+      x: ancho * (0.1 + Math.random() * 0.8),
+      y: alto * (0.12 + Math.random() * 0.5),
+      t: 0.3 + i * 0.7 + Math.random() * 0.3,
+      color: COLORES_FUEGOS[i % COLORES_FUEGOS.length],
+      trozos: Array.from({ length: 48 }, () => {
+        const angulo = Math.random() * Math.PI * 2
+        const fuerza = 250 + Math.random() * 650
+        return { vx: Math.cos(angulo) * fuerza, vy: Math.sin(angulo) * fuerza }
+      }),
+    }))
+
+    let cuadro = 0
+    let inicio = 0
+    function pintar(ahora) {
+      if (!inicio) inicio = ahora
+      const t = (ahora - inicio) / 1000
+      if (t > DURACION_FUEGOS) { onFinRef.current(); return }
+      cuadro = requestAnimationFrame(pintar)
+
+      // Borrado parcial: deja estela detrás de cada chispa.
+      ctx.globalCompositeOperation = 'destination-out'
+      ctx.globalAlpha = 1
+      ctx.fillStyle = 'rgba(0,0,0,0.3)'
+      ctx.fillRect(0, 0, ancho, alto)
+      ctx.globalCompositeOperation = 'lighter'
+
+      for (const cohete of cohetes) {
+        const u = t - cohete.t
+        if (u < -0.5 || u >= 0) continue
+        ctx.globalAlpha = 1
+        ctx.fillStyle = '#fff3d6'
+        ctx.fillRect(cohete.x - 1.5, alto + (cohete.y - alto) * suave((u + 0.5) / 0.5), 3, 7)
+      }
+
+      for (const estallido of estallidos) {
+        const u = t - estallido.t
+        if (u < 0 || u > 1.3) continue
+        ctx.globalAlpha = 1 - u / 1.3
+        ctx.fillStyle = estallido.color
+        const f = frenado(u)
+        for (const trozo of estallido.trozos) {
+          ctx.fillRect(estallido.x + trozo.vx * f, estallido.y + trozo.vy * f + 120 * u * u, 2.5, 2.5)
+        }
+      }
+
+      for (const chispa of chispas) {
+        const u = t - chispa.cohete.t
+        if (u < 0) continue
+        let x = chispa.x
+        let y = chispa.y
+        let alfa = 0.75 + 0.25 * Math.sin(t * 8 + chispa.fase)
+        if (u < 1.5) {
+          const f = frenado(Math.min(u, 0.55))
+          const k = u < 0.55 ? 0 : suave((u - 0.55) / 0.95)
+          x = chispa.cohete.x + chispa.vx * f + (chispa.x - chispa.cohete.x - chispa.vx * f) * k
+          y = chispa.cohete.y + chispa.vy * f + (chispa.y - chispa.cohete.y - chispa.vy * f) * k
+        } else if (t > FIN_TEXTO) {
+          const d = t - FIN_TEXTO
+          x += chispa.deriva * d
+          y += chispa.caida * d * d
+          alfa *= Math.max(0, 1 - d / 1.4)
+        }
+        ctx.fillStyle = chispa.color
+        ctx.globalAlpha = alfa * 0.18
+        ctx.fillRect(x - 3, y - 3, 6, 6)
+        ctx.globalAlpha = alfa
+        ctx.fillRect(x - 1.2, y - 1.2, 2.4, 2.4)
+      }
+    }
+    cuadro = requestAnimationFrame(pintar)
+    return () => cancelAnimationFrame(cuadro)
+  }, [texto])
+
+  return (
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[150]" style={{ background: 'rgba(12,6,28,.82)', animation: `eb-velo ${DURACION_FUEGOS}s ease both` }}>
+      <canvas ref={lienzoRef} className="h-full w-full" />
     </div>
   )
 }

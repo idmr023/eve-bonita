@@ -3,8 +3,8 @@ import { Timestamp, collection, addDoc, arrayRemove, arrayUnion, getCountFromSer
 import { ArrowLeft, Bell, BellOff, BellRing, Check, CheckCheck, Clock, Heart, ImagePlus, Images, MessageCircle, MessageCircleQuestion, Mic, Pencil, Reply, Search, Send, Smile, Star, Trash2, UserRound, X } from 'lucide-react'
 import { db } from '../lib/firebase'
 import { actualizar, borrar, borrarArchivo, escuchar, guardarDoc, subirArchivo } from '../lib/db'
-import { MAX_NOMBRE, NOMBRE_KEY, avisosDisponibles, claveDia, esFuturo, guardarVisto, leerNombre, lluviaPara, msEfectivo, notificar, resumen, sonarAviso } from '../lib/chat'
-import { Contador, ESTILOS_CHAT, Lightbox, Lluvia, PanelBuscar, PanelFavoritos, PanelGaleria, PanelPregunta, Recuerdo } from './ChatExtras'
+import { MAX_NOMBRE, NOMBRE_KEY, avisosDisponibles, claveDia, esFuturo, fuegosPara, guardarVisto, leerNombre, lluviaPara, msEfectivo, notificar, resumen, sonarAviso } from '../lib/chat'
+import { Contador, ESTILOS_CHAT, Fuegos, Lightbox, Lluvia, PanelBuscar, PanelFavoritos, PanelGaleria, PanelPregunta, Recuerdo } from './ChatExtras'
 
 const MAX_MENSAJE = 1000
 const PAGINA = 100
@@ -20,8 +20,6 @@ const EMOJIS = [
   '👍', '👎', '👏', '🙌', '💪', '👀', '🌹', '🌻', '🌷', '🌸', '🌙', '⭐',
   '✨', '🔥', '🎉', '🎂', '🎁', '🎶', '🍕', '🍫', '☕', '⚽', '🐶', '🐱',
 ]
-const claveChat = import.meta.env.VITE_CHAT_PASSWORD
-const SESION_KEY = 'eve-bonita-chat-desbloqueado'
 const URL_RE = /(https?:\/\/[^\s<]*[^\s<.,;:!?)\]'"])/g
 
 const MAX_HISTORIAL = 5000
@@ -84,48 +82,8 @@ function conEnlaces(texto) {
     : parte))
 }
 
-export default function Chat({ flotante = false }) {
-  const [desbloqueado, setDesbloqueado] = useState(() => {
-    try {
-      return sessionStorage.getItem(SESION_KEY) === 'si'
-    } catch (error) {
-      console.warn('No se pudo recuperar el acceso al chat:', error)
-      return false
-    }
-  })
-  const [clave, setClave] = useState('')
-  const [errorAcceso, setErrorAcceso] = useState('')
-
-  function entrar(evento) {
-    evento.preventDefault()
-    if (!clave || !claveChat) return
-    if (clave !== claveChat) {
-      setErrorAcceso('Contraseña incorrecta. Inténtalo de nuevo.')
-      return
-    }
-    setErrorAcceso('')
-    setClave('')
-    setDesbloqueado(true)
-    try {
-      sessionStorage.setItem(SESION_KEY, 'si')
-    } catch (error) {
-      console.warn('No se pudo recordar el acceso al chat:', error)
-      setErrorAcceso('No se pudo recordar el acceso. Tendrás que escribir la contraseña al volver a abrir el chat.')
-    }
-  }
-
-  function salir() {
-    try {
-      sessionStorage.removeItem(SESION_KEY)
-    } catch (error) {
-      console.error('No se pudo cerrar el acceso al chat:', error)
-      setErrorAcceso('No se pudo cerrar el acceso. Comprueba la configuración de almacenamiento del navegador.')
-      return
-    }
-    setDesbloqueado(false)
-    setErrorAcceso('')
-  }
-
+// celular: el chat va dentro de la pantalla del iPhone del estadio (más alto y sin bordes).
+export default function Chat({ flotante = false, celular = false }) {
   return (
     <div className={flotante ? 'bg-crema' : 'min-h-screen bg-crema px-4 py-6 sm:py-10'}>
       <div className={flotante ? '' : 'mx-auto max-w-3xl'}>
@@ -141,29 +99,13 @@ export default function Chat({ flotante = false }) {
             </header>
           </>
         )}
-        {desbloqueado && claveChat ? (
-          <>
-            <Conversacion flotante={flotante} salir={salir} />
-            {errorAcceso && <p role="alert" className="p-3 text-sm text-barca1">{errorAcceso}</p>}
-          </>
-        ) : (
-          <form onSubmit={entrar} className="mx-auto flex min-h-[300px] max-w-sm flex-col justify-center rounded-[24px] border border-rosa-claro bg-white px-6 py-8 shadow-xl">
-            <span className="mx-auto grid h-16 w-16 place-items-center rounded-3xl bg-rosa-claro/50 text-rosa"><Heart size={30} aria-hidden="true" /></span>
-            <h2 className="mt-5 text-center font-display text-2xl font-bold">Nuestro chat</h2>
-            <p className="mt-2 text-center text-sm text-tinta/60">Escribe la contraseña para entrar.</p>
-            <label htmlFor="chat-clave" className="mt-6 text-sm font-semibold">Contraseña</label>
-            <input id="chat-clave" type="password" autoComplete="current-password" value={clave} onChange={(e) => setClave(e.target.value)} className="mt-2 w-full rounded-2xl border border-rosa-claro px-4 py-3 outline-none focus:ring-2 focus:ring-rosa" />
-            {errorAcceso && <p role="alert" className="mt-3 text-sm text-barca1">{errorAcceso}</p>}
-            {!claveChat && <p role="alert" className="mt-3 text-sm text-barca1">Falta configurar la contraseña del chat.</p>}
-            <button type="submit" disabled={!clave || !claveChat} className="mt-4 rounded-2xl bg-rosa px-5 py-3 font-semibold text-white transition hover:bg-barca1 disabled:cursor-not-allowed disabled:opacity-50">Entrar</button>
-          </form>
-        )}
+        <Conversacion flotante={flotante} celular={celular} />
       </div>
     </div>
   )
 }
 
-function Conversacion({ flotante, salir }) {
+function Conversacion({ flotante, celular }) {
   const [nombre, setNombre] = useState(leerNombre)
   const [nombreInput, setNombreInput] = useState(nombre)
   const [editandoNombre, setEditandoNombre] = useState(!nombre)
@@ -198,6 +140,7 @@ function Conversacion({ flotante, salir }) {
   const [errorHistorial, setErrorHistorial] = useState('')
   const [fotoAbierta, setFotoAbierta] = useState(null)
   const [lluvia, setLluvia] = useState(null)
+  const [fuegos, setFuegos] = useState(null)
   const [corazonEn, setCorazonEn] = useState(null)
   const [arrastrando, setArrastrando] = useState(false)
   const [programando, setProgramando] = useState(false)
@@ -343,6 +286,8 @@ function Conversacion({ flotante, salir }) {
       }
       const emojis = lluviaPara(nuevo.texto)
       if (emojis && !sinMovimiento()) setLluvia({ id: ultimoMs, emojis })
+      const textoFuegos = fuegosPara(nuevo.texto)
+      if (textoFuegos && !sinMovimiento()) setFuegos({ id: ultimoMs, texto: textoFuegos })
     }
     previoMs.current = ultimoMs
   }, [ultimoMs, ultimoAjeno])
@@ -774,11 +719,12 @@ function Conversacion({ flotante, salir }) {
   const config = estados.find((estado) => estado.id === 'config')
   const estadoPregunta = estados.find((estado) => estado.id === `pregunta_${claveDia()}`)
   const preguntaPendiente = !estadoPregunta?.respuestas?.[nombre]
-  const alto = flotante ? 'h-[min(32vh,300px)] min-h-[160px]' : 'h-[min(55vh,480px)] min-h-[280px]'
+  const alto = celular ? 'h-[400px] min-h-[160px]' : flotante ? 'h-[min(32vh,300px)] min-h-[160px]' : 'h-[min(55vh,480px)] min-h-[280px]'
 
   return (
     <div>
         <style>{ESTILOS_CHAT}</style>
+        {fuegos && <Fuegos key={fuegos.id} texto={fuegos.texto} onFin={() => setFuegos(null)} />}
         {lluvia && <Lluvia key={lluvia.id} emojis={lluvia.emojis} onFin={() => setLluvia(null)} />}
         {fotoAbierta && <Lightbox foto={fotoAbierta} onCerrar={() => setFotoAbierta(null)} />}
         <section
@@ -804,27 +750,6 @@ function Conversacion({ flotante, salir }) {
               </div>
             </div>
             <div className="flex flex-col items-end gap-2">
-            {avisosDisponibles() && nombre && !editandoNombre && (
-              <button
-                type="button"
-                onClick={activarAvisos}
-                disabled={permisoAvisos !== 'default'}
-                title={permisoAvisos === 'denied' ? 'Los avisos están bloqueados en la configuración del navegador' : undefined}
-                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-rosa-claro bg-white px-3 py-1.5 text-xs font-semibold text-tinta/70 hover:bg-rosa-claro/40 disabled:cursor-default disabled:hover:bg-white"
-              >
-                {permisoAvisos === 'granted'
-                  ? <><BellRing size={13} className="text-rosa" aria-hidden="true" /> Avisos activos</>
-                  : permisoAvisos === 'denied'
-                    ? <><BellOff size={13} aria-hidden="true" /> Avisos bloqueados</>
-                    : <><Bell size={13} aria-hidden="true" /> Activar avisos</>}
-              </button>
-            )}
-            {nombre && !editandoNombre && (
-              <button type="button" onClick={() => setEditandoNombre(true)} className="shrink-0 rounded-full border border-rosa-claro bg-white px-3 py-2 text-xs font-semibold hover:bg-rosa-claro/40">
-                Cambiar nombre
-              </button>
-            )}
-            <button type="button" onClick={salir} className="text-xs font-semibold text-tinta/60 underline hover:text-tinta">Cerrar sesión</button>
             </div>
           </div>
 
@@ -847,9 +772,11 @@ function Conversacion({ flotante, salir }) {
                     type="button"
                     onClick={() => cambiarVista(id)}
                     aria-pressed={vista === id}
-                    className={`relative inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${vista === id ? 'border-rosa bg-rosa text-white' : 'border-rosa-claro bg-white text-tinta/70 hover:bg-rosa-claro/40'}`}
+                    aria-label={etiqueta}
+                    title={etiqueta}
+                    className={`relative inline-flex shrink-0 items-center rounded-full border p-2 text-xs font-semibold transition ${vista === id ? 'border-rosa bg-rosa text-white' : 'border-rosa-claro bg-white text-tinta/70 hover:bg-rosa-claro/40'}`}
                   >
-                    <Icono size={14} aria-hidden="true" /> {etiqueta}
+                    <Icono size={16} aria-hidden="true" />
                     {id === 'pregunta' && preguntaPendiente && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-barca1" role="img" aria-label="sin responder" />}
                   </button>
                 ))}
@@ -1174,14 +1101,12 @@ function Conversacion({ flotante, salir }) {
                   <button type="button" onClick={() => setProgramando((v) => !v)} aria-pressed={programando} className={`inline-flex shrink-0 items-center gap-1 text-xs font-semibold hover:text-rosa ${programando ? 'text-rosa' : 'text-tinta/50'}`}>
                     <Clock size={13} aria-hidden="true" /> Programar
                   </button>
-                  <p className="hidden flex-1 text-xs text-tinta/40 sm:block">Enter para enviar · Shift + Enter para nueva línea · Arrastra o pega fotos</p>
                   <p className="text-right text-xs text-tinta/50">{texto.length}/{MAX_MENSAJE}</p>
                 </div>
               </form>
             </>
           )}
         </section>
-        <p className="p-3 text-center text-xs text-tinta/60">El nombre mostrado no verifica la identidad de quien escribe.</p>
     </div>
   )
 }

@@ -6,7 +6,7 @@ import * as THREE from 'three'
 // ---------------------------------------------------------------------------
 // Escenas de la historia: de desconocidos a pareja
 // ---------------------------------------------------------------------------
-const ESCENAS = [
+export const ESCENAS = [
   {
     id: 'conocimiento',
     etiqueta: 'Capítulo 1',
