@@ -4,6 +4,7 @@ import { Billboard, Text } from '@react-three/drei'
 import * as THREE from 'three'
 import { ChevaModelo } from './Cheva'
 import Gesto from './Gesto'
+import Burbuja from './Burbuja'
 import { ESCALA_CHEVA } from './Avatar'
 import { conectar, datosDe, enCancha, enviarEstado, nombreDe, useRed } from '../lib/multi'
 
@@ -56,6 +57,7 @@ function Remoto({ id, personaje, camiseta, accesorios }) {
         <ChevaModelo controlada movimiento={mov} camiseta={camiseta} personaje={personaje} accesorios={accesorios} conBalon={false} />
       </group>
       <Gesto movimiento={mov} altura={3.1 * ESCALA_CHEVA} />
+      <Burbuja quien="otra" altura={3.05 * ESCALA_CHEVA} />
       <Billboard position={[0, 2.85 * ESCALA_CHEVA, 0]}>
         <Text fontSize={0.16} color="#ffffff" anchorX="center" anchorY="middle" outlineWidth={0.012} outlineColor="#11132a" fontWeight={700}>
           {nombreDe(personaje)}

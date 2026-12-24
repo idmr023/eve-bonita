@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { ChevaModelo, NubeGustos } from './Cheva'
 import Gesto from './Gesto'
+import Burbuja from './Burbuja'
 import { ESCALA_ESTADIO } from './Estadio'
 
 export const ESCALA_CHEVA = 0.5
@@ -39,6 +40,7 @@ export default function AvatarCheva({ estado, visible, camiseta, setCamiseta, nu
         <ChevaModelo controlada movimiento={estado} camiseta={camiseta} personaje={personaje} accesorios={accesorios} conBalon={false} onElegir={() => setNube((v) => !v)} />
       </group>
       <Gesto movimiento={estado} altura={2.6 * ESCALA_CHEVA} />
+      {visible && <Burbuja quien="mia" altura={2.75 * ESCALA_CHEVA} />}
       <NubeGustos
         visible={nube && nube3d}
         altura={2.5 * ESCALA_CHEVA}

@@ -126,12 +126,13 @@ function Inicio({ ahora, onApp, personaje }) {
 }
 
 // ctx: lo que necesitan las apps: { estado, lugar, personaje, fotos, planes, selfie }
-export default function Celular({ etapa, onAbrir, onCerrar, ctx }) {
+// appInicial: con qué app abre (la barrita del chat lo abre directo en 'chat').
+export default function Celular({ etapa, onAbrir, onCerrar, ctx, appInicial = 'menu' }) {
   const { estado, lugar, personaje } = ctx
   const ahora = usarHora()
   const mensajes = usarUltimos()
   // Con el celular acercado: 'menu' (pantalla de inicio), 'chat' o 'mapa'.
-  const [app, setApp] = useState('menu')
+  const [app, setApp] = useState(appInicial)
   const abierta = APPS.find((a) => a.id === app)
   const [pantalla, setPantalla] = useState(() => [window.innerWidth, window.innerHeight])
   const enChat = etapa === 'chat'

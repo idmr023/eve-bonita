@@ -18,6 +18,7 @@ import useBarra from './hooks/useBarra'
 import useHorasLibres from './hooks/useHorasLibres'
 import FichaJugadora from './components/FichaJugadora'
 import perezoso from './lib/perezoso'
+import BarraChat from './components/BarraChat'
 import useDeudas from './hooks/useDeudas'
 import { FRASES_FONDO, NOMBRES, RAZONES } from './data/contenido'
 import Estadio, { A0, ESCALA_ESTADIO } from './estadio/Estadio'
@@ -453,6 +454,9 @@ export default function App() {
   const [fotoVista, setFotoVista] = useState(null)
   // Celular: null (guardado), 'vista' (en la mano, con los últimos mensajes) o 'chat' (acercado, con el chat).
   const [celular, setCelular] = useState(null)
+  // Lo básico del chat va en una barrita abajo (foco = se está escribiendo); lo demás, en el celular.
+  const [appCelular, setAppCelular] = useState('menu')
+  const [chatFoco, setChatFoco] = useState(false)
   // #ludo abre la partida directo (sirve para mandarle el enlace al otro).
   const [ludo, setLudo] = useState(() => anclaActual() === 'ludo')
   const [fundido, setFundido] = useState(false)
@@ -692,16 +696,21 @@ export default function App() {
 
   const zonaAbierta = abierta && zonaPorId(abierta)
   const caminando = modo === 'caminar'
-  const activo = caminando && !zonaAbierta && !fotoVista && !fundido && !fichaVista && !cartaVista && !celular && !ludo
-  const sacarCelular = useCallback(() => { soltarMouse(); setCelular('vista') }, [])
-  // Al guardar el celular el control vuelve solo a Cheva: sin foco en el chat y con el mouse capturado.
-  const guardarCelular = useCallback(() => {
-    setCelular(null)
+  const sinPanel = !zonaAbierta && !fotoVista && !fichaVista && !cartaVista && !celular && !ludo
+  const activo = caminando && sinPanel && !fundido && !chatFoco
+  const volverAlJuego = useCallback(() => {
     document.activeElement?.blur?.()
     if (!tactil) {
       try { lienzo.current?.requestPointerLock()?.catch?.(() => {}) } catch { /* el navegador pide un clic: pedirMouse lo retoma */ }
     }
   }, [tactil])
+  const sacarCelular = useCallback(() => { soltarMouse(); setAppCelular('menu'); setCelular('vista') }, [])
+  const abrirAppChat = useCallback(() => { soltarMouse(); setAppCelular('chat'); setCelular('chat') }, [])
+  // Al guardar el celular el control vuelve solo a Cheva: sin foco en el chat y con el mouse capturado.
+  const guardarCelular = useCallback(() => {
+    setCelular(null)
+    volverAlJuego()
+  }, [volverAlJuego])
   const abrirChat = useCallback(() => setCelular('chat'), [])
   const cerrarLudo = useCallback(() => setLudo(false), [])
   // Con un panel encima no hace falta seguir dibujando el estadio.
@@ -793,7 +802,7 @@ export default function App() {
         <div className="pointer-events-none absolute inset-x-0 bottom-28 z-30 flex justify-center px-4">
           <div className="rounded-[20px] bg-white/90 px-5 py-3 text-center text-sm text-tinta/80 shadow-xl">
             <p><b>WASD</b> o flechas para caminar • <b>Shift</b> correr • <b>Espacio</b> saltar • <b>C</b> cambiar a 3ª persona • <b>1-4</b> gestos</p>
-            <p><b>Clic</b> en la pantalla para mirar con el mouse • apunta y <b>clic</b> o <b>E</b> para entrar • <b>E</b> sin apuntar: celular 📱 • <b>Esc</b> suelta el mouse</p>
+            <p><b>Clic</b> en la pantalla para mirar con el mouse • apunta y <b>clic</b> o <b>E</b> para entrar • <b>E</b> sin apuntar: celular 📱 • <b>Enter</b> chat 💬 • <b>Esc</b> suelta el mouse</p>
             <p className="text-xs text-tinta/50 mt-1">Siempre de frente: ingreso → explanada → sala de trofeos → camerino → cancha. Del camerino salen los baños y la escalera a los palcos</p>
           </div>
         </div>
@@ -903,6 +912,9 @@ export default function App() {
           )}
         </div>
       )}
+      {sinPanel && caminando && (
+        <BarraChat activo={activo} tactil={tactil} personaje={personaje} onAbrirApp={abrirAppChat} onFoco={setChatFoco} onVolver={volverAlJuego} />
+      )}
       {avisoJuego && (
         <div className="pointer-events-none absolute inset-x-0 top-36 z-[70] flex justify-center px-4">
           <p className="max-w-[90vw] rounded-2xl bg-dorado px-5 py-2.5 text-center text-sm font-bold text-tinta shadow-xl">{avisoJuego}</p>
@@ -923,7 +935,7 @@ export default function App() {
             {contenido[zonaAbierta.id]}
           </Panel>
         )}
-        {celular && <Celular key="celular" etapa={celular} onAbrir={abrirChat} onCerrar={guardarCelular} ctx={{ estado: estadoJugador, lugar, personaje, fotos, planes, selfie: tomarSelfie }} />}
+        {celular && <Celular key="celular" appInicial={appCelular} etapa={celular} onAbrir={abrirChat} onCerrar={guardarCelular} ctx={{ estado: estadoJugador, lugar, personaje, fotos, planes, selfie: tomarSelfie }} />}
         {ludo && <Ludo key="ludo" onCerrar={cerrarLudo} />}
         {fotoVista && <VerFoto key="foto" foto={fotoVista} onCerrar={() => setFotoVista(null)} />}
         {cartaVista && <VerCarta key="carta" carta={cartaVista} onCerrar={() => setCartaVista(null)} />}
