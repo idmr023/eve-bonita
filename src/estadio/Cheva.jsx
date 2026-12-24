@@ -106,7 +106,8 @@ function Brazo({ lado, refBrazo, estilo }) {
   )
 }
 
-function Cara() {
+// el: la cara de Iván (sin rubor ni pecas)
+function Cara({ el = false }) {
   return (
     <group>
       {[-1, 1].map((l) => {
@@ -117,10 +118,12 @@ function Cara() {
             <mesh position={[x, y, sobreCara(x, y, -0.01)]} scale={[1, 1.3, 0.5]}><sphereGeometry args={[0.046, 14, 14]} /><meshStandardMaterial color="#3A2415" roughness={0.3} /></mesh>
             <mesh position={[x + 0.016, y + 0.022, sobreCara(x, y, 0.012)]}><sphereGeometry args={[0.013, 8, 8]} /><meshBasicMaterial color="white" /></mesh>
             <mesh position={[x, y + 0.095, sobreCara(x, y + 0.095, 0.006)]} rotation={[0, 0, -l * 0.12]}><boxGeometry args={[0.085, 0.016, 0.02]} /><meshStandardMaterial color={PELO} /></mesh>
-            <mesh position={[l * 0.165, -0.06, sobreCara(l * 0.165, -0.06, 0.003)]} rotation={[0, l * 0.55, 0]}>
-              <circleGeometry args={[0.05, 20]} />
-              <meshBasicMaterial color="#FF8FA3" transparent opacity={0.45} depthWrite={false} />
-            </mesh>
+            {!el && (
+              <mesh position={[l * 0.165, -0.06, sobreCara(l * 0.165, -0.06, 0.003)]} rotation={[0, l * 0.55, 0]}>
+                <circleGeometry args={[0.05, 20]} />
+                <meshBasicMaterial color="#FF8FA3" transparent opacity={0.45} depthWrite={false} />
+              </mesh>
+            )}
             <mesh position={[l * 0.292, 0, 0]}><sphereGeometry args={[0.055, 10, 10]} /><meshStandardMaterial color={PIEL_SOMBRA} /></mesh>
           </group>
         )
@@ -131,14 +134,15 @@ function Cara() {
         <torusGeometry args={[0.058, 0.012, 8, 16, Math.PI]} />
         <meshStandardMaterial color="#9C3B32" />
       </mesh>
-      {PECAS.map(([x, y], i) => (
+      {!el && PECAS.map(([x, y], i) => (
         <mesh key={i} position={[x, y, sobreCara(x, y, 0.001)]}><sphereGeometry args={[0.008, 6, 6]} /><meshStandardMaterial color={PECA} /></mesh>
       ))}
     </group>
   )
 }
 
-function Pelo({ refMelena }) {
+// corto: solo el casco de pelo y el flequillo (Iván)
+function Pelo({ refMelena, corto = false }) {
   return (
     <group>
       <mesh position={[0, 0.03, -0.015]} rotation={[-0.3, 0, 0]} scale={[1.06, 1.08, 1.05]}>
@@ -153,20 +157,27 @@ function Pelo({ refMelena }) {
         </mesh>
       ))}
       {/* mechones a los lados de la cara */}
-      {[-1, 1].map((l) => (
+      {!corto && [-1, 1].map((l) => (
         <mesh key={l} position={[l * 0.27, -0.16, 0.04]} rotation={[0, 0, l * 0.08]}><capsuleGeometry args={[0.065, 0.36, 6, 10]} /><meshStandardMaterial color={PELO} roughness={0.6} /></mesh>
       ))}
       {/* melena larga en la espalda */}
-      <group ref={refMelena} position={[0, 0.05, -0.1]}>
-        <mesh position={[0, -0.33, -0.05]} scale={[1, 1, 0.55]}><capsuleGeometry args={[0.27, 0.5, 8, 16]} /><meshStandardMaterial color={PELO} roughness={0.6} /></mesh>
-      </group>
+      {!corto && (
+        <group ref={refMelena} position={[0, 0.05, -0.1]}>
+          <mesh position={[0, -0.33, -0.05]} scale={[1, 1, 0.55]}><capsuleGeometry args={[0.27, 0.5, 8, 16]} /><meshStandardMaterial color={PELO} roughness={0.6} /></mesh>
+        </group>
+      )}
     </group>
   )
 }
 
 // controlada: la mueve quien juega (movimiento.current.velocidad dice qué tan rápido camina).
 // Si no, se queda en su sitio y se voltea a mirar la cámara.
-export function ChevaModelo({ camiseta = 'u', onElegir, controlada = false, movimiento, conBalon = true }) {
+// personaje: 'cheva' o 'ivan' (mismo cuerpo, con pelo corto, pantalón oscuro y su nombre en la espalda).
+// accesorios: lo que lleva puesto de la tienda, p. ej. "bufanda,gorro".
+export function ChevaModelo({ camiseta = 'u', onElegir, controlada = false, movimiento, conBalon = true, personaje = 'cheva', accesorios = '' }) {
+  const lleva = (a) => accesorios.split(',').includes(a)
+  const el = personaje === 'ivan'
+  const pantalon = el ? '#2B2D42' : '#7D8597'
   const raiz = useRef()
   const torso = useRef()
   const cabeza = useRef()
@@ -191,7 +202,12 @@ export function ChevaModelo({ camiseta = 'u', onElegir, controlada = false, movi
     const t = state.clock.elapsedTime
     const k = 1 - Math.exp(-dt * 4)
     const kp = 1 - Math.exp(-dt * 14) // brazos y piernas siguen el paso más rápido
-    const v = controlada ? Math.min(movimiento?.current?.velocidad || 0, 1.6) : 0
+    // gesto (saludo, abrazo, beso, baile) y si va nadando: solo cuando la maneja alguien
+    const gesto = controlada ? movimiento?.current?.emote || null : null
+    const nada = controlada && !!movimiento?.current?.nadando
+    const baile = gesto === 'baile'
+    const abrazo = gesto === 'abrazo'
+    const v = nada ? 1 : controlada ? Math.min(movimiento?.current?.velocidad || 0, 1.6) : 0
     fase.current += dt * (4 + v * 6) * (v > 0.05 ? 1 : 0)
     const paso = Math.sin(fase.current)
     if (piernaIzq.current) {
@@ -199,7 +215,8 @@ export function ChevaModelo({ camiseta = 'u', onElegir, controlada = false, movi
       piernaDer.current.rotation.x += (-paso * 0.55 * v - piernaDer.current.rotation.x) * kp
     }
     if (controlada && raiz.current) {
-      raiz.current.position.y = Math.abs(paso) * 0.05 * v
+      raiz.current.position.y = baile ? Math.abs(Math.sin(t * 8)) * 0.14 : nada ? 0 : Math.abs(paso) * 0.05 * v
+      raiz.current.rotation.y += ((baile ? Math.sin(t * 4) * 0.6 : 0) - raiz.current.rotation.y) * kp
     } else if (raiz.current) {
       // Siempre se voltea a mirar a quien la visita.
       const cam = state.camera.position
@@ -214,17 +231,21 @@ export function ChevaModelo({ camiseta = 'u', onElegir, controlada = false, movi
       // Al caminar mira al frente; quieta, mira a los lados.
       cabeza.current.rotation.y = Math.sin(t * 0.7) * 0.22 * Math.max(0, 1 - v)
       cabeza.current.rotation.z = Math.sin(t * 0.9) * 0.06
+      cabeza.current.rotation.x = nada ? -0.9 : gesto === 'beso' ? 0.25 : 0
     }
     if (brazoDer.current) {
       // Saluda de vez en cuando, solo si está quieta.
-      const saluda = v < 0.05 && t % 7 < 2.2
-      const z = saluda ? -2.6 + Math.sin(t * 9) * 0.35 : -0.14
-      brazoDer.current.rotation.z += (z - brazoDer.current.rotation.z) * k
-      brazoDer.current.rotation.x += ((saluda ? 0 : paso * 0.5 * v) - brazoDer.current.rotation.x) * kp
+      const saluda = gesto === 'saludo' || (!gesto && !nada && v < 0.05 && t % 7 < 2.2)
+      const z = baile ? -2.7 + Math.sin(t * 10) * 0.3 : abrazo ? -0.55 : saluda ? -2.6 + Math.sin(t * 9) * 0.35 : -0.14
+      const x = nada ? -2.7 + paso * 1.1 : abrazo ? -1.35 : gesto === 'beso' ? -1.9 : saluda || baile ? 0 : paso * 0.5 * v
+      brazoDer.current.rotation.z += (z - brazoDer.current.rotation.z) * (gesto ? kp : k)
+      brazoDer.current.rotation.x += (x - brazoDer.current.rotation.x) * kp
     }
     if (brazoIzq.current) {
-      brazoIzq.current.rotation.z = 0.14 + Math.sin(t * 1.3) * 0.04
-      brazoIzq.current.rotation.x += (-paso * 0.5 * v - brazoIzq.current.rotation.x) * kp
+      const z = baile ? 2.7 + Math.sin(t * 10 + 1) * 0.3 : abrazo ? 0.55 : 0.14 + Math.sin(t * 1.3) * 0.04
+      const x = nada ? -2.7 - paso * 1.1 : abrazo ? -1.35 : baile ? 0 : -paso * 0.5 * v
+      brazoIzq.current.rotation.z += (z - brazoIzq.current.rotation.z) * kp
+      brazoIzq.current.rotation.x += (x - brazoIzq.current.rotation.x) * kp
     }
     if (melena.current) melena.current.rotation.x = Math.sin(t * 1.5) * 0.06
   })
@@ -239,14 +260,14 @@ export function ChevaModelo({ camiseta = 'u', onElegir, controlada = false, movi
       {/* piernas: pantalón suelto y zapatillas, giran desde la cadera al caminar */}
       {[-1, 1].map((l) => (
         <group key={l} ref={l < 0 ? piernaDer : piernaIzq} position={[l * 0.14, 0.92, 0]}>
-          <mesh position={[0, -0.4, 0]}><cylinderGeometry args={[0.15, 0.19, 0.84, 16]} /><meshStandardMaterial color="#7D8597" roughness={0.9} /></mesh>
+          <mesh position={[0, -0.4, 0]}><cylinderGeometry args={[0.15, 0.19, 0.84, 16]} /><meshStandardMaterial color={pantalon} roughness={0.9} /></mesh>
           <group position={[0, -0.85, 0.05]}>
             <RoundedBox args={[0.22, 0.14, 0.38]} radius={0.05} smoothness={3}><meshStandardMaterial color="#FAFAF5" /></RoundedBox>
             <mesh position={[0, -0.055, 0]}><boxGeometry args={[0.23, 0.035, 0.39]} /><meshStandardMaterial color={estilo.detalle} /></mesh>
           </group>
         </group>
       ))}
-      <mesh position={[0, 1.0, 0]}><cylinderGeometry args={[0.3, 0.31, 0.3, 24]} /><meshStandardMaterial color="#7D8597" roughness={0.9} /></mesh>
+      <mesh position={[0, 1.0, 0]}><cylinderGeometry args={[0.3, 0.31, 0.3, 24]} /><meshStandardMaterial color={pantalon} roughness={0.9} /></mesh>
 
       {/* camiseta */}
       <group ref={torso} position={[0, 1.1, 0]}>
@@ -255,7 +276,7 @@ export function ChevaModelo({ camiseta = 'u', onElegir, controlada = false, movi
           <meshStandardMaterial map={texturas[camiseta]} roughness={0.8} />
         </mesh>
         <Text position={[0, 0.5, -0.235]} rotation={[0, Math.PI, 0]} fontSize={0.075} color={camiseta === 'barca' ? '#FFFFFF' : estilo.numero} anchorX="center" anchorY="middle" letterSpacing={0.1}>
-          CHEVA
+          {el ? 'IVÁN' : 'CHEVA'}
         </Text>
       </group>
       <Brazo lado={-1} refBrazo={brazoDer} estilo={estilo} />
@@ -265,9 +286,38 @@ export function ChevaModelo({ camiseta = 'u', onElegir, controlada = false, movi
       <mesh position={[0, 1.85, 0]}><cylinderGeometry args={[0.075, 0.08, 0.16, 12]} /><meshStandardMaterial color={PIEL} /></mesh>
       <group ref={cabeza} position={[0, 2.15, 0]}>
         <mesh scale={ESC_CABEZA}><sphereGeometry args={[R_CABEZA, 32, 32]} /><meshStandardMaterial color={PIEL} roughness={0.7} /></mesh>
-        <Cara />
-        <Pelo refMelena={melena} />
+        <Cara el={el} />
+        <Pelo refMelena={melena} corto={el} />
+        {lleva('lentes') && (
+          <group position={[0, 0.03, 0.3]}>
+            {[-1, 1].map((l) => <mesh key={l} position={[l * 0.105, 0, 0]}><boxGeometry args={[0.13, 0.085, 0.03]} /><meshStandardMaterial color="#111318" roughness={0.2} /></mesh>)}
+            <mesh><boxGeometry args={[0.09, 0.018, 0.02]} /><meshStandardMaterial color="#111318" /></mesh>
+          </group>
+        )}
+        {lleva('gorro') ? (
+          <group position={[0, 0.2, -0.02]} rotation={[-0.15, 0, 0]}>
+            <mesh position={[0, 0.2, 0]}><coneGeometry args={[0.27, 0.5, 20]} /><meshStandardMaterial color="#c81e2e" roughness={0.9} /></mesh>
+            <mesh rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.27, 0.065, 10, 24]} /><meshStandardMaterial color="#ffffff" roughness={1} /></mesh>
+            <mesh position={[0, 0.47, 0]}><sphereGeometry args={[0.075, 12, 12]} /><meshStandardMaterial color="#ffffff" roughness={1} /></mesh>
+          </group>
+        ) : lleva('corona') && (
+          <group position={[0, 0.3, 0]}>
+            <mesh><cylinderGeometry args={[0.19, 0.17, 0.09, 20, 1, true]} /><meshStandardMaterial color="#f5c542" metalness={0.8} roughness={0.25} side={THREE.DoubleSide} /></mesh>
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <mesh key={i} position={[Math.sin((i / 6) * Math.PI * 2) * 0.185, 0.09, Math.cos((i / 6) * Math.PI * 2) * 0.185]}><coneGeometry args={[0.04, 0.1, 6]} /><meshStandardMaterial color="#f5c542" metalness={0.8} roughness={0.25} /></mesh>
+            ))}
+          </group>
+        )}
       </group>
+      {lleva('bufanda') && (
+        <group position={[0, 1.8, 0]}>
+          <mesh rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.13, 0.07, 10, 20]} /><meshStandardMaterial color="#7A1F2B" roughness={1} /></mesh>
+          <mesh position={[0.1, -0.2, 0.16]} rotation={[0.15, 0, -0.1]}><boxGeometry args={[0.12, 0.36, 0.04]} /><meshStandardMaterial color="#F1E6C8" roughness={1} /></mesh>
+        </group>
+      )}
+      {lleva('flotador') && (
+        <mesh position={[0, 1.08, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.4, 0.13, 12, 28]} /><meshStandardMaterial color="#ff7a3d" roughness={0.5} /></mesh>
+      )}
 
       {conBalon && <Balon position={[0.48, 0.16, 0.3]} />}
     </group>

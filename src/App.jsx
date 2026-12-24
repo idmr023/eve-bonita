@@ -35,11 +35,24 @@ import Estructura from './estadio/Estructura'
 import Pelota from './estadio/Pelota'
 import { Banderas, Bengalas, Cielo, GenteDeCancha, Papelitos, SonidoTribuna, VallasLED } from './estadio/Ambiente'
 import { FuegosArtificiales, FuegosDeGol, Linternas, Telon } from './estadio/Fiesta'
-import { estaEnSilencio, ponerSilencio, sonarClic, sonarMoneda, sonarNo, sonarPuerta, sonarTele } from './estadio/sonidos'
+import { estaEnSilencio, ponerSilencio, sonarClic, sonarMoneda, sonarNo, sonarPortal, sonarPuerta, sonarTele } from './estadio/sonidos'
 import Jugador from './estadio/Jugador'
 import ControlesTactiles from './estadio/ControlesTactiles'
 import { ContenidoNube } from './estadio/Cheva'
 import AvatarCheva, { crearEstadoJugador } from './estadio/Avatar'
+import Multijugador from './estadio/Multijugador'
+import Isla from './estadio/Isla'
+import SalaPortales, { ArcoPortal } from './estadio/Portales'
+import { PORTAL_EXPLANADA } from './estadio/caminar'
+import SonidoMundo from './estadio/SonidoMundo'
+import { PantallaCine, Tesoro3D, VitrinaLogros } from './estadio/Extras'
+import { DURACION_GESTO, GESTOS } from './estadio/Gesto'
+import { EVENTO_BOLA } from './estadio/BolasDeNieve'
+import { EVENTO_AVISO, contar, useJuego } from './lib/juegos'
+import { puestoDe } from './components/apps/Tienda'
+import { useResumenLogros } from './components/apps/Logros'
+import { mismoEspacio } from './components/apps/Tesoro'
+import { datosDe, escribirRed, escucharRed, guardarPersonaje, leerPersonaje, nombreDe, useRed } from './lib/multi'
 import { VISTA_GENERAL, ZONAS, zonaPorAncla, zonaPorId } from './estadio/zonas'
 
 // Se descargan aparte, recién cuando se usan.
@@ -49,7 +62,7 @@ const Efectos = perezoso(() => import('./estadio/Efectos'))
 
 const ZONAS_POR_ID =Object.fromEntries(ZONAS.map((z) => [z.id, z]))
 const FRASES_LED = [...RAZONES.map((r) => r.titulo), ...FRASES_FONDO]
-const TITULOS = { estadio: 'Estadio Monumental de Cheva', palco: 'Palco de la deudora', camerino: 'Camerino', museo: 'Sala de trofeos', explanada: 'Explanada del Monumental',banos: 'Baños y duchas' }
+const TITULOS = { estadio: 'Estadio Monumental de Cheva', palco: 'Palco de la deudora', camerino: 'Camerino', museo: 'Sala de trofeos', explanada: 'Explanada del Monumental',banos: 'Baños y duchas', isla: 'Isla de Navidad', portales: 'Sala de portales' }
 const enEstadio = (lugar) => lugar === 'estadio' || lugar === 'palco'
 
 // La música del bombo se oye más fuerte cerca de la Trinchera Norte; en los salones, bajita.
@@ -102,21 +115,31 @@ function Camara({ foco, onLlegada }) {
   return null
 }
 
-function Escena({ calidad, modo, lugar, desde, vista, foco, fotos, planes, planesOps, planNuevo, cartas, dias, barra, casilleroAbierto, capituloTV, deudas, apuntada, apuntadoCerca, festejo, camiseta, setCamiseta, nube, setNube, onElegir, onLlegada, jugador, estado }) {
+function Escena({ calidad, modo, lugar, desde, vista, foco, fotos, planes, planesOps, planNuevo, cartas, dias, barra, casilleroAbierto, capituloTV, deudas, apuntada, apuntadoCerca, festejo, camiseta, setCamiseta, nube, setNube, onElegir, onLlegada, jugador, estado, personaje, accesorios, trofeos }) {
   const aereo = modo === 'aereo'
   const primeraPersona = !aereo && vista === 'primera'
   return (
     <>
       <VolumenBarra audio={barra.audio} lugar={lugar} estado={estado} />
       <SonidoTribuna lugar={lugar} aereo={aereo} estado={estado} sonando={!!barra.actual} />
+      <SonidoMundo lugar={lugar} aereo={aereo} estado={estado} />
       {lugar === 'camerino' ? (
         <Camerino fotos={fotos} planes={planes} planesOps={planesOps} planNuevo={planNuevo} apuntado={apuntadoCerca} casilleroAbierto={casilleroAbierto} />
       ) : lugar === 'museo' ? (
-        <Museo planes={planes} capituloTV={capituloTV} />
+        <Museo planes={planes} capituloTV={capituloTV}>
+          <VitrinaLogros s={trofeos} position={[-5.65, 0, -0.9]} rotation={[0, Math.PI / 2, 0]} />
+        </Museo>
       ) : lugar === 'explanada' ? (
-        <Explanada fotos={fotos} planes={planes} />
+        <>
+          <Explanada fotos={fotos} planes={planes} />
+          <ArcoPortal color="#b39bff" texto="SALA DE PORTALES" position={[PORTAL_EXPLANADA.x, 0, PORTAL_EXPLANADA.z]} rotation={[0, -2.38, 0]} />
+        </>
       ) : lugar === 'banos' ? (
         <Banos apuntado={apuntadoCerca} />
+      ) : lugar === 'isla' ? (
+        <Isla calidad={calidad} estado={estado} activo={jugador.activo} />
+      ) : lugar === 'portales' ? (
+        <SalaPortales />
       ) : (
         <>
           <color attach="background" args={['#11132a']} />
@@ -149,8 +172,9 @@ function Escena({ calidad, modo, lugar, desde, vista, foco, fotos, planes, plane
             <PalcoDeudora deudas={deudas} apuntada={apuntada} festejo={festejo} activo={lugar === 'palco'} calidad={calidad} />
             <Fixture dias={dias} />
             <Fuegos />
+            <PantallaCine />
           </Estadio>
-          <Pelota estado={estado} activo={!aereo && lugar === 'estadio'} />
+          <Pelota estado={estado} activo={!aereo && lugar === 'estadio'} personaje={personaje} />
         </>
       )}
 
@@ -163,7 +187,13 @@ function Escena({ calidad, modo, lugar, desde, vista, foco, fotos, planes, plane
         nube={nube}
         setNube={setNube}
         nube3d={!primeraPersona}
+        personaje={personaje}
+        accesorios={accesorios}
       />
+      {/* Los demás jugadores conectados. */}
+      <Multijugador estado={estado} lugar={lugar} camiseta={camiseta} personaje={personaje} accesorios={accesorios} />
+      {/* El regalo escondido de la búsqueda del tesoro. */}
+      <Tesoro3D estado={estado} lugar={lugar} personaje={personaje} />
 
       {aereo ? (
         <>
@@ -183,7 +213,7 @@ function Escena({ calidad, modo, lugar, desde, vista, foco, fotos, planes, plane
       )}
 
       {/* Resplandor de reflectores, pantallas y bengalas (en celular no, por rendimiento). */}
-      {calidad !== 'baja' && <Efectos calidad={calidad} />}
+      {calidad !== 'baja' && lugar !== 'isla' && <Efectos calidad={calidad} />}
     </>
   )
 }
@@ -324,16 +354,88 @@ export default function App() {
   const [yaSeMovio, setYaSeMovio] = useState(false)
   const estadoJugador = useRef(null)
   if (!estadoJugador.current) estadoJugador.current = crearEstadoJugador()
-  const [lugar, setLugar] = useState(() => ({ galeria: 'camerino', planes: 'camerino', explanada: 'explanada', deudas: 'palco', theater: 'museo' }[anclaActual()] || 'explanada'))
-  // 'inicio': al abrir la página Cheva aparece afuera, frente al ingreso del estadio
+  const [lugar, setLugar] = useState(() => ({ galeria: 'camerino', planes: 'camerino', explanada: 'explanada', deudas: 'palco', theater: 'museo', isla: 'isla', portales: 'portales' }[anclaActual()] || 'portales'))
+  // Al abrir la página se aparece en la sala de portales; de ahí se elige el estadio o la isla.
   const [desde, setDesde] = useState(() => (anclaActual() ? null : 'inicio'))
   const lugarActual = useRef(lugar)
+  // Con quién se juega (Cheva o Iván) y quién más está conectado.
+  const [personaje, setPersonaje] = useState(leerPersonaje)
+  const red = useRed()
+  const redActual = useRef(red)
+  redActual.current = red
+  // Lo que lleva puesto de la tienda, los trofeos ganados y los avisos de los minijuegos.
+  const tienda = useJuego('tienda')
+  const accesorios = puestoDe(tienda, personaje)
+  const trofeos = useResumenLogros(planes, fotos)
+  const [avisoJuego, setAvisoJuego] = useState(null)
+  useEffect(() => {
+    let id
+    const ver = (e) => { setAvisoJuego(e.detail); clearTimeout(id); id = setTimeout(() => setAvisoJuego(null), 4200) }
+    window.addEventListener(EVENTO_AVISO, ver)
+    return () => { window.removeEventListener(EVENTO_AVISO, ver); clearTimeout(id) }
+  }, [])
+  // Gestos (teclas 1 a 4): el avatar lo hace un momento y el otro lo ve.
+  const hacerGesto = useCallback((i) => {
+    const g = GESTOS[i]
+    if (!g) return
+    estadoJugador.current.emote = g.id
+    estadoJugador.current.emoteHasta = performance.now() + DURACION_GESTO
+  }, [])
+  // Selfie: se dibuja la escena una vez desde una cámara puesta delante del avatar
+  // (y del otro, si está a pocos pasos) y se devuelve como imagen.
+  const r3f = useRef(null)
+  const tomarSelfie = useCallback(() => {
+    const s = r3f.current
+    if (!s) return null
+    const e = estadoJugador.current
+    const frente = new THREE.Vector3(Math.sin(e.rumbo), 0, Math.cos(e.rumbo))
+    const centro = e.pos.clone()
+    let distancia = 1.7
+    for (const o of redActual.current.otros) {
+      const d = datosDe(o.id)
+      if (!d || !mismoEspacio(o.lugar, lugarActual.current)) continue
+      const lejos = Math.hypot(d.x - e.pos.x, d.z - e.pos.z)
+      if (lejos < 5 && Math.abs(d.y - e.pos.y) < 2) {
+        centro.lerp(new THREE.Vector3(d.x, d.y, d.z), 0.5)
+        distancia = 1.8 + lejos * 0.8
+        break
+      }
+    }
+    const lienzoGL = s.gl.domElement
+    const cam = new THREE.PerspectiveCamera(55, lienzoGL.width / lienzoGL.height, 0.1, 800)
+    cam.position.copy(centro).addScaledVector(frente, distancia)
+    cam.position.y += 1.15
+    cam.lookAt(centro.x, centro.y + 0.85, centro.z)
+    const modelo = e.modelo
+    const seVeia = modelo?.visible
+    if (modelo) modelo.visible = true // en primera persona el avatar está oculto
+    s.gl.setRenderTarget(null)
+    s.gl.render(s.scene, cam)
+    const url = lienzoGL.toDataURL('image/jpeg', 0.9)
+    if (modelo) modelo.visible = seVeia
+    s.invalidate()
+    return url
+  }, [])
+  const [marcador, setMarcador] = useState(null)
+  useEffect(() => escucharRed('marcador', setMarcador), [])
+  // La tele de la sala de trofeos es una sola: el capítulo se comparte.
+  const capituloActual = useRef(capituloTV)
+  capituloActual.current = capituloTV
+  const moverTV = useCallback((paso) => {
+    const c = (capituloActual.current + paso + CAPITULOS_TV) % CAPITULOS_TV
+    capituloActual.current = c
+    setCapituloTV(c)
+    escribirRed('tv', c)
+  }, [])
+  useEffect(() => escucharRed('tv', (c) => {
+    if (Number.isInteger(c) && c >= 0 && c < CAPITULOS_TV) setCapituloTV(c)
+  }), [])
   // En la sala de trofeos la obra de la tele avanza sola; un clic en la pantalla la adelanta.
   useEffect(() => {
-    const seguir = () => setCapituloTV((c) => (c + 1) % CAPITULOS_TV)
+    const seguir = () => moverTV(1)
     window.addEventListener(EVENTO_SIGUIENTE, seguir)
     return () => window.removeEventListener(EVENTO_SIGUIENTE, seguir)
-  }, [])
+  }, [moverTV])
   lugarActual.current = lugar
   const [casilleroAbierto, setCasilleroAbierto] = useState(false)
   const [fichaVista, setFichaVista] = useState(false)
@@ -381,9 +483,14 @@ export default function App() {
   const irALugar = useCallback((destino) => {
     if (cambiando.current) return
     cambiando.current = true
-    sonarPuerta()
+    // por un portal se va y se llega con su propio sonido; lo demás son puertas
+    const porPortal = destino === 'portales' || lugarActual.current === 'portales'
+    if (porPortal) sonarPortal()
+    else sonarPuerta()
     setFundido(true)
     setTimeout(() => {
+      if (porPortal) sonarPortal(true)
+      if (destino === 'portales' || lugarActual.current === 'portales') contar('viajes')
       setDesde(lugarActual.current)
       setLugar(destino)
       setFundido(false)
@@ -482,8 +589,9 @@ export default function App() {
       e.sentado = u.asiento
       e.pos.x = u.asiento.x
       e.pos.z = u.asiento.z
-      e.yaw = 0
-      e.rumbo = Math.PI
+      // las butacas miran a la cancha; un sillón trae hacia dónde mira
+      e.yaw = u.asiento.yaw ?? 0
+      e.rumbo = u.asiento.rumbo ?? Math.PI
     }
     else if (u.accion === 'subirPalco') irALugar('palco')
     else if (u.accion === 'banos') irALugar('banos')
@@ -493,14 +601,14 @@ export default function App() {
     else if (u.accion === 'espejoComparar') espejo().comparar()
     else if (u.accion === 'espejoVivo') espejo().enVivo()
     else if (u.accion === 'espejoGuardar') espejo().guardar()
-    else if (u.accion === 'tvAdelante') setCapituloTV((c) => (c + 1) % CAPITULOS_TV)
-    else if (u.accion === 'tvAtras') setCapituloTV((c) => (c - 1 + CAPITULOS_TV) % CAPITULOS_TV)
+    else if (u.accion === 'tvAdelante') moverTV(1)
+    else if (u.accion === 'tvAtras') moverTV(-1)
     else if (u.accion === 'casillero') {
       setCasilleroAbierto(true)
       // Primero se abre la puerta; luego aparece lo que hay adentro.
       setTimeout(() => { soltarMouse(); setFichaVista(true) }, 650)
     }
-  }, [abrirZona, irALugar, barra, deudas])
+  }, [abrirZona, irALugar, barra, deudas, moverTV])
 
   const cambiarModo = () => {
     soltarMouse()
@@ -612,6 +720,7 @@ export default function App() {
     onIrA: irALugar,
     onMover: () => setYaSeMovio(true),
     onCambiarVista: () => setVista((v) => (v === 'primera' ? 'tercera' : 'primera')),
+    onGesto: hacerGesto,
   }
   const pedirMouse = () => {
     if (activo && !tactil && document.pointerLockElement !== lienzo.current) lienzo.current?.requestPointerLock()
@@ -627,7 +736,7 @@ export default function App() {
           shadows
           gl={{ antialias: tactil, powerPreference: 'high-performance' }}
           frameloop={enPausa ? 'demand' : 'always'}
-          onCreated={({ gl }) => { lienzo.current = gl.domElement }}
+          onCreated={(s) => { lienzo.current = s.gl.domElement; r3f.current = s }}
         >
           {!tactil && nivel < 2 && !enPausa && <PerformanceMonitor key={nivel} bounds={() => [nivel === 0 ? 35 : 24, 200]} flipflops={0} onDecline={() => setNivel((n) => Math.min(2, n + 1))} />}
           <Suspense fallback={null}>
@@ -652,6 +761,9 @@ export default function App() {
               estado={estadoJugador}
               foco={foco}
               fotos={fotos}
+              personaje={personaje}
+              accesorios={accesorios}
+              trofeos={trofeos}
               camiseta={camiseta}
               setCamiseta={setCamiseta}
               nube={nube}
@@ -680,7 +792,7 @@ export default function App() {
       {activo && !tactil && !yaSeMovio && !bloqueado && (
         <div className="pointer-events-none absolute inset-x-0 bottom-28 z-30 flex justify-center px-4">
           <div className="rounded-[20px] bg-white/90 px-5 py-3 text-center text-sm text-tinta/80 shadow-xl">
-            <p><b>WASD</b> o flechas para caminar • <b>Shift</b> correr • <b>Espacio</b> saltar • <b>C</b> cambiar a 3ª persona</p>
+            <p><b>WASD</b> o flechas para caminar • <b>Shift</b> correr • <b>Espacio</b> saltar • <b>C</b> cambiar a 3ª persona • <b>1-4</b> gestos</p>
             <p><b>Clic</b> en la pantalla para mirar con el mouse • apunta y <b>clic</b> o <b>E</b> para entrar • <b>E</b> sin apuntar: celular 📱 • <b>Esc</b> suelta el mouse</p>
             <p className="text-xs text-tinta/50 mt-1">Siempre de frente: ingreso → explanada → sala de trofeos → camerino → cancha. Del camerino salen los baños y la escalera a los palcos</p>
           </div>
@@ -710,6 +822,14 @@ export default function App() {
             <h1 className="font-display font-bold text-lg md:text-2xl leading-tight">
               {TITULOS[lugar]}
             </h1>
+            {red.otros.length > 0 && (
+              <p className="mt-1 text-xs text-emerald-300">
+                🟢 {red.otros.map((o) => `${nombreDe(o.personaje)} · ${(TITULOS[o.lugar] || 'por ahí').toLowerCase()}`).join(' • ')}
+              </p>
+            )}
+            {lugar === 'estadio' && marcador && (
+              <p className="mt-0.5 text-xs text-white/80">⚽ {nombreDe('cheva')} {marcador.cheva || 0} · {marcador.ivan || 0} {nombreDe('ivan')}</p>
+            )}
           </div>
           <div className="pointer-events-auto flex flex-col items-end gap-2 md:flex-row">
             {!caminando && foco && !zonaAbierta && (
@@ -722,6 +842,11 @@ export default function App() {
                 {vista === 'primera' ? '🎥 3ª persona (C)' : '👀 1ª persona (C)'}
               </button>
             )}
+            <button type="button" aria-label="Cambiar de personaje" title="Con quién juegas"
+              onClick={() => { const p = personaje === 'cheva' ? 'ivan' : 'cheva'; guardarPersonaje(p); setPersonaje(p) }}
+              className="rounded-full bg-white/90 px-3 py-2 text-sm font-bold text-tinta shadow-lg hover:bg-white">
+              👤 Soy {nombreDe(personaje)}
+            </button>
             <button type="button" onClick={sacarCelular} title="Sacar el celular (E)" aria-label="Sacar el celular"
               className="rounded-full bg-white/90 px-3 py-2 text-sm font-bold text-tinta shadow-lg hover:bg-white">
               📱
@@ -767,6 +892,23 @@ export default function App() {
         </nav>
       </div>
 
+      {/* Gestos: botones para quien juega con el dedo (con teclado son 1, 2, 3 y 4) */}
+      {activo && tactil && (
+        <div className="absolute left-3 top-1/2 z-30 flex -translate-y-1/2 flex-col gap-2">
+          {GESTOS.map((g, i) => (
+            <button key={g.id} type="button" aria-label={g.nombre} onClick={() => hacerGesto(i)} className="grid h-10 w-10 place-items-center rounded-full bg-white/80 text-xl shadow-lg active:scale-90">{g.emoji}</button>
+          ))}
+          {lugar === 'isla' && (
+            <button type="button" aria-label="Lanzar bola de nieve" onClick={() => window.dispatchEvent(new Event(EVENTO_BOLA))} className="grid h-10 w-10 place-items-center rounded-full bg-white/80 text-xl shadow-lg active:scale-90">❄️</button>
+          )}
+        </div>
+      )}
+      {avisoJuego && (
+        <div className="pointer-events-none absolute inset-x-0 top-36 z-[70] flex justify-center px-4">
+          <p className="max-w-[90vw] rounded-2xl bg-dorado px-5 py-2.5 text-center text-sm font-bold text-tinta shadow-xl">{avisoJuego}</p>
+        </div>
+      )}
+
       {barra.aviso && (
         <div className="pointer-events-none absolute inset-x-0 top-24 z-30 flex justify-center px-4">
           <p className="rounded-full bg-noche/80 px-4 py-2 text-center text-sm font-bold text-white shadow-lg">{barra.aviso}</p>
@@ -781,7 +923,7 @@ export default function App() {
             {contenido[zonaAbierta.id]}
           </Panel>
         )}
-        {celular && <Celular key="celular" etapa={celular} onAbrir={abrirChat} onCerrar={guardarCelular} />}
+        {celular && <Celular key="celular" etapa={celular} onAbrir={abrirChat} onCerrar={guardarCelular} ctx={{ estado: estadoJugador, lugar, personaje, fotos, planes, selfie: tomarSelfie }} />}
         {ludo && <Ludo key="ludo" onCerrar={cerrarLudo} />}
         {fotoVista && <VerFoto key="foto" foto={fotoVista} onCerrar={() => setFotoVista(null)} />}
         {cartaVista && <VerCarta key="carta" carta={cartaVista} onCerrar={() => setCartaVista(null)} />}

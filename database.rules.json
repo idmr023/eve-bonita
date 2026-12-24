@@ -1,0 +1,28 @@
+{
+  "rules": {
+    "estadio": {
+      ".read": "auth != null",
+      "jugadores": {
+        "$id": {
+          ".write": "auth != null && $id.beginsWith(auth.uid)"
+        }
+      },
+      "pelota": {
+        ".write": "auth != null && (!newData.exists() || newData.child('dueno').val().beginsWith(auth.uid))"
+      },
+      "gol": {
+        ".write": "auth != null && (!newData.exists() || newData.child('de').val().beginsWith(auth.uid))"
+      },
+      "marcador": {
+        "$quien": {
+          ".write": "auth != null",
+          ".validate": "newData.isNumber()"
+        }
+      },
+      "tv": {
+        ".write": "auth != null",
+        ".validate": "newData.isNumber()"
+      }
+    }
+  }
+}

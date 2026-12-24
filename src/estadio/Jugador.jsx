@@ -51,7 +51,7 @@ const anguloHacia = (desde, hasta) => {
   return Math.atan2(Math.sin(d), Math.cos(d))
 }
 
-export default function Jugador({ lugar, desde, vista, estado, activo, entrada, onApuntar, onUsar, onCelular, onIrA, onMover, onCambiarVista }) {
+export default function Jugador({ lugar, desde, vista, estado, activo, entrada, onApuntar, onUsar, onCelular, onIrA, onMover, onCambiarVista, onGesto }) {
   const { camera, gl, scene } = useThree()
   const setEvents = useThree((s) => s.setEvents)
   const pitch = useRef(0)
@@ -65,12 +65,16 @@ export default function Jugador({ lugar, desde, vista, estado, activo, entrada, 
   const velY = useRef(0)
   const enAire = useRef(false)
   const quiereSaltar = useRef(false)
+  // bucear: con Espacio apretado mientras se nada (en táctil, el botón de saltar lo alterna)
+  const espacio = useRef(false)
+  const buceoTactil = useRef(false)
+  const hondura = useRef(0)
   const rayo = useMemo(() => new THREE.Raycaster(undefined, undefined, 0, 70 * ESCALA_ESTADIO), [])
   const cb = useRef({})
   const seMovio = useRef(false)
   const camTercera = useMemo(() => new THREE.Vector3(), [])
   const mira = useMemo(() => new THREE.Vector3(), [])
-  cb.current = { onApuntar, onUsar, onCelular, onIrA, onMover, onCambiarVista, activo }
+  cb.current = { onApuntar, onUsar, onCelular, onIrA, onMover, onCambiarVista, onGesto, activo }
 
   // Campo de visión más abierto al caminar; los clics de r3f se apagan
   // porque con el mouse bloqueado apuntarían a un lugar viejo de la pantalla.
@@ -125,12 +129,14 @@ export default function Jugador({ lugar, desde, vista, estado, activo, entrada, 
       }
       if (k === 'enter') { cb.current.onUsar?.(apuntado.current); return }
       if (k === 'c' && !e.repeat) { cb.current.onCambiarVista?.(); return }
-      if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) quiereSaltar.current = true; return }
+      // 1 a 4: saludar, abrazo, beso, bailar
+      if (/^Digit[1-4]$/.test(e.code)) { if (!e.repeat) cb.current.onGesto?.(Number(e.code[5]) - 1); return }
+      if (e.code === 'Space') { e.preventDefault(); espacio.current = true; if (!e.repeat) quiereSaltar.current = true; return }
       teclas.current.add(e.code)
       if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault()
     }
-    const subir = (e) => teclas.current.delete(e.code)
-    const soltarTodo = () => teclas.current.clear()
+    const subir = (e) => { if (e.code === 'Space') espacio.current = false; teclas.current.delete(e.code) }
+    const soltarTodo = () => { espacio.current = false; teclas.current.clear() }
     document.addEventListener('mousemove', mover)
     document.addEventListener('mousedown', clic)
     window.addEventListener('keydown', bajar)
@@ -176,7 +182,8 @@ export default function Jugador({ lugar, desde, vista, estado, activo, entrada, 
     if (butaca) {
       if (largo > 0.3 || quiereSaltar.current || en.saltar) {
         estado.current.sentado = null
-        estado.current.pos.set(butaca.x, estado.current.pos.y, butaca.z + 0.75)
+        // de la butaca se sale por detrás; de un sillón, ahí mismo
+        estado.current.pos.set(butaca.x, estado.current.pos.y, butaca.z + (butaca.enSitio ? 0 : 0.75))
       } else {
         estado.current.pos.x = butaca.x
         estado.current.pos.z = butaca.z
@@ -188,7 +195,8 @@ export default function Jugador({ lugar, desde, vista, estado, activo, entrada, 
       en.saltar = false
     }
     const corre = t.has('ShiftLeft') || t.has('ShiftRight') || en.correr
-    const vel = corre ? VELOCIDAD_CORRER : VELOCIDAD
+    // en el agua se avanza más despacio
+    const vel = (corre ? VELOCIDAD_CORRER : VELOCIDAD) * (estado.current.nadando ? 0.5 : 1)
     const yaw = estado.current.yaw
     const s = Math.sin(yaw)
     const c = Math.cos(yaw)
@@ -204,9 +212,20 @@ export default function Jugador({ lugar, desde, vista, estado, activo, entrada, 
     if (!butaca) aqui.limitar(p)
 
     // Salto y gravedad.
-    const suelo = aqui.suelo || 0
+    // el piso puede tener relieve (la isla) y partes hondas donde se nada
+    const suelo = aqui.sueloEn ? aqui.sueloEn(p) : aqui.suelo || 0
     const superficie = aqui.superficie || 'piso'
-    if ((quiereSaltar.current || en.saltar) && !enAire.current && cb.current.activo) {
+    const nadando = !!aqui.nadaEn?.(p)
+    estado.current.nadando = nadando
+    // Sumergirse: baja hasta 1.7 (o hasta cerca del fondo) y al soltar vuelve a flotar.
+    if (nadando && en.saltar) buceoTactil.current = !buceoTactil.current
+    if (!nadando) buceoTactil.current = false
+    const bucea = nadando && cb.current.activo && (espacio.current || buceoTactil.current)
+    hondura.current += ((bucea ? 1 : 0) - hondura.current) * (1 - Math.exp(-dt * 3))
+    const nivel = nadando && aqui.fondoEn ? suelo - Math.max(0, Math.min(1.7, suelo - aqui.fondoEn(p) - 0.25)) * hondura.current : suelo
+    estado.current.buceando = hondura.current > 0.3
+    if (estado.current.emote && performance.now() > estado.current.emoteHasta) estado.current.emote = null
+    if ((quiereSaltar.current || en.saltar) && !enAire.current && cb.current.activo && !nadando) {
       velY.current = IMPULSO
       enAire.current = true
       sonarSalto()
@@ -223,7 +242,7 @@ export default function Jugador({ lugar, desde, vista, estado, activo, entrada, 
         sonarAterrizaje(superficie)
       }
     } else {
-      p.y = suelo
+      p.y = nivel
     }
     estado.current.enAire = enAire.current
 
@@ -237,7 +256,7 @@ export default function Jugador({ lugar, desde, vista, estado, activo, entrada, 
       estado.current.rumbo = yaw + Math.PI
     }
 
-    if (anda && !enAire.current) {
+    if (anda && !enAire.current && !nadando) {
       paso.current += dt * vel * 1.7
       // Un paso cada medio ciclo del balanceo.
       const n = Math.floor(paso.current / Math.PI)
@@ -253,10 +272,11 @@ export default function Jugador({ lugar, desde, vista, estado, activo, entrada, 
       mira.set(p.x + c * TERCERA.hombro, p.y + TERCERA.altura, p.z - s * TERCERA.hombro)
       camTercera.set(
         mira.x + s * Math.cos(pt) * TERCERA.distancia,
-        Math.max(suelo + 0.25 * ESCALA_CHEVA, mira.y - Math.sin(pt) * TERCERA.distancia),
+        Math.max(Math.min(suelo, p.y) + 0.25 * ESCALA_CHEVA, mira.y - Math.sin(pt) * TERCERA.distancia),
         mira.z + c * Math.cos(pt) * TERCERA.distancia,
       )
       aqui.limitar(camTercera)
+      aqui.camara?.(mira, camTercera) // que no quede una pared en medio
       camera.position.lerp(camTercera, 1 - Math.exp(-dt * 18))
       camera.rotation.set(pt, yaw, 0, 'YXZ')
     }

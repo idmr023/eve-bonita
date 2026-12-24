@@ -6,10 +6,17 @@ import { A0, B0, ESCALA_ESTADIO as S } from './Estadio'
 import { Balon } from './Cheva'
 import { sonarGol, sonarPatada, sonarRebote, sonarRugido } from './sonidos'
 import { lanzarFuegosDeGol } from './Fiesta'
+import { contar, darMonedas } from '../lib/juegos'
+import { anunciarGol, enLinea, escribirRed, escucharRed, idsEnCancha, miId } from '../lib/multi'
 
 // La pelota: Cheva la patea al tocarla (corriendo sale más fuerte y por el aire).
 // Rebota en el pasto y en el muro, y si entra al arco hay gol y ovación.
 // Va en unidades del mundo (fuera del grupo del estadio).
+//
+// Con más de un jugador la pelota es una sola: cada pantalla la simula, pero manda quien la
+// pateó último ("dueño"), que publica posición y velocidad; los demás se corrigen con eso.
+// n cuenta los cambios de dueño: un aviso con n menor es viejo y se ignora.
+// Si el dueño se fue de la cancha, manda el jugador de id menor que siga ahí.
 
 const RADIO = 0.15
 const GRAVEDAD = 18
@@ -18,8 +25,10 @@ const LINEA_GOL = 11.2 * S
 const MEDIO_ARCO = 1.5 * S
 const ALTO_ARCO = 1 * S
 const FONDO_ARCO = 0.9 * S
+const r3 = (v) => Math.round(v * 1000) / 1000
+const esNumero = Number.isFinite
 
-export default function Pelota({ estado, activo }) {
+export default function Pelota({ estado, activo, personaje = 'cheva' }) {
   const grupo = useRef()
   const [gol, setGol] = useState(0) // 0, o el lado del arco (+1 Norte, -1 Sur)
   const f = useRef(null)
@@ -31,8 +40,18 @@ export default function Pelota({ estado, activo }) {
       hayJugador: false,
       espera: 0,
       enRed: 0,
+      lado: 0,
+      // red
+      n: 0,
+      dueno: null,
+      inicial: false, // ya llegó lo que estaba guardado
+      envio: 0,
+      quieta: true,
+      forzar: false,
     }
   }
+  const entrante = useRef(null) // null: nada nuevo; false: no había pelota guardada
+  const golDeOtro = useRef(null)
   const eje = useMemo(() => new THREE.Vector3(), [])
   const dir = useMemo(() => new THREE.Vector3(), [])
 
@@ -40,10 +59,62 @@ export default function Pelota({ estado, activo }) {
     grupo.current.traverse((o) => { if (o.isMesh) o.castShadow = true })
   }, [])
 
+  useEffect(() => {
+    const bajas = [
+      escucharRed('pelota', (d) => { entrante.current = d || false }),
+      escucharRed('gol', (d, primera) => { if (!primera && d && d.de !== miId()) golDeOtro.current = d }),
+    ]
+    return () => bajas.forEach((baja) => baja())
+  }, [])
+
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05)
     const { pos, vel } = f.current
     const b = f.current
+    const yo = miId()
+
+    // Lo que publicó el dueño de la pelota.
+    const d = entrante.current
+    if (d !== null) {
+      entrante.current = null
+      const valido = d && [d.x, d.y, d.z, d.vx, d.vy, d.vz, d.n].every(esNumero) && typeof d.dueno === 'string'
+      const primera = !b.inicial
+      b.inicial = true
+      if (valido && (primera || (d.dueno !== yo && (d.n > b.n || (d.n === b.n && (!b.dueno || d.dueno >= b.dueno)))))) {
+        const patada = !primera && d.n > b.n
+        b.n = d.n
+        b.dueno = d.dueno
+        vel.set(d.vx, d.vy, d.vz)
+        dir.set(d.x, d.y, d.z)
+        if (primera || pos.distanceTo(dir) > 2.5) pos.copy(dir)
+        else pos.lerp(dir, 0.4)
+        if (patada && vel.length() > 3) sonarPatada(vel.length() > 12)
+      }
+    }
+
+    // ¿Quién manda sobre la pelota? Sin conexión, esta pantalla.
+    const publica = !!yo && enLinea() && b.inicial
+    let mando = true
+    if (publica && b.dueno !== yo) {
+      const otros = idsEnCancha()
+      if (b.dueno && otros.includes(b.dueno)) mando = false
+      else if (otros.every((id) => yo < id)) { b.dueno = yo; b.n += 1; b.forzar = true }
+      else mando = false
+    }
+
+    // Gol que vio otro jugador: aquí se festeja igual.
+    const g = golDeOtro.current
+    if (g) {
+      golDeOtro.current = null
+      if (!b.enRed) {
+        b.enRed = 2.8
+        b.lado = g.lado < 0 ? -1 : 1
+        setGol(b.lado)
+        sonarGol()
+        sonarRugido(1.4)
+        lanzarFuegosDeGol()
+      }
+    }
 
     // Velocidad de Cheva, a partir de cuánto se movió desde el cuadro anterior.
     const p = estado.current.pos
@@ -73,6 +144,9 @@ export default function Pelota({ estado, activo }) {
         pos.z = p.z + dir.z * 0.44
         b.espera = 0.22
         sonarPatada(fuerte)
+        // quien patea pasa a mandar sobre la pelota
+        if (yo && b.dueno !== yo) { b.dueno = yo; b.n += 1 }
+        b.forzar = true
       }
     }
 
@@ -90,16 +164,20 @@ export default function Pelota({ estado, activo }) {
     }
 
     // ¿Gol? Cruzó la línea entre los palos y por debajo del travesaño.
-    if (!b.enRed && Math.abs(xAntes) <= LINEA_GOL && Math.abs(pos.x) > LINEA_GOL && Math.abs(pos.z) < MEDIO_ARCO && pos.y < ALTO_ARCO) {
+    if (mando && !b.enRed && Math.abs(xAntes) <= LINEA_GOL && Math.abs(pos.x) > LINEA_GOL && Math.abs(pos.z) < MEDIO_ARCO && pos.y < ALTO_ARCO) {
       b.enRed = 2.8
-      setGol(Math.sign(pos.x))
+      b.lado = Math.sign(pos.x)
+      setGol(b.lado)
       sonarGol()
       sonarRugido(1.4)
       lanzarFuegosDeGol()
+      if (publica) anunciarGol(b.lado, personaje)
+      contar('goles')
+      darMonedas(personaje, 2, 'por el gol')
     }
     if (b.enRed) {
       // La red la frena y no la deja salir.
-      const lado = Math.sign(pos.x)
+      const lado = b.lado || Math.sign(pos.x)
       vel.x *= Math.exp(-dt * 9)
       vel.z *= Math.exp(-dt * 9)
       pos.x = lado * THREE.MathUtils.clamp(Math.abs(pos.x), LINEA_GOL, LINEA_GOL + FONDO_ARCO - RADIO)
@@ -108,6 +186,8 @@ export default function Pelota({ estado, activo }) {
       b.enRed -= dt
       if (b.enRed <= 0) {
         b.enRed = 0
+        b.lado = 0
+        b.forzar = true
         pos.set(0, RADIO, 0)
         vel.set(0, 0, 0)
         setGol(0)
@@ -132,6 +212,18 @@ export default function Pelota({ estado, activo }) {
     const avance = Math.hypot(vel.x, vel.z)
     if (avance > 0.01) grupo.current.rotateOnWorldAxis(eje.set(vel.z / avance, 0, -vel.x / avance), (avance * dt) / RADIO)
     grupo.current.position.copy(pos)
+
+    // Quien manda publica: seguido mientras se mueve y una vez más al quedar quieta.
+    if (publica && mando) {
+      b.envio += dt
+      const mueve = vel.lengthSq() > 1e-4 || pos.y > RADIO + 0.01
+      if (b.forzar || (mueve && b.envio >= 0.1) || (!mueve && !b.quieta)) {
+        b.envio = 0
+        b.forzar = false
+        escribirRed('pelota', { x: r3(pos.x), y: r3(pos.y), z: r3(pos.z), vx: r3(vel.x), vy: r3(vel.y), vz: r3(vel.z), n: b.n, dueno: yo })
+      }
+      b.quieta = !mueve
+    }
   })
 
   return (

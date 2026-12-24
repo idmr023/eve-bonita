@@ -2,6 +2,8 @@ import { A0, B0, ESCALA_ESTADIO as S } from './Estadio'
 import { MESA_LUDO, PALCO, PUERTA_PALCO } from './PalcoDeudora'
 import { COLUMNAS, FACHADA_Z, MONOLITO, MURAL, RAMPA } from './Explanada'
 import { CAJAS_AFUERA, LIMITE_AFUERA, PUERTA_AFUERA } from './Ciudad'
+import { ISLA, alturaIsla, camaraIsla, limitarIsla, nadaEnIsla, sueloIsla } from './relieveIsla'
+import { DESTINOS, SALA_PORTALES } from './Portales'
 
 // Límites para caminar en cada lugar y por dónde se pasa a otro.
 // Las medidas del estadio van sin escalar y se multiplican por S.
@@ -99,6 +101,10 @@ function limitarExplanada(p) {
   COLUMNAS.forEach((c) => empujarFueraDeCirculo(p, c.x, c.z, 0.6))
 }
 
+// Arco de la explanada que lleva a la sala de portales (junto a donde se aparece al entrar).
+export const PORTAL_EXPLANADA = { x: -13, z: 6.3 }
+const cercaDe = (p, o, r = 0.9) => Math.hypot(p.x - o.x, p.z - o.z) < r
+
 // Cada lugar: cómo se limita, a qué altura está el piso, qué suena al pisar
 // y qué parte del piso lleva a otro lugar.
 export const LUGARES = {
@@ -136,7 +142,29 @@ export const LUGARES = {
   },
   explanada: {
     limitar: limitarExplanada,
-    salidas: [{ a: 'museo', si: (p) => p.z > FACHADA_Z - 1 && Math.abs(p.x) < 1 }],
+    salidas: [
+      { a: 'museo', si: (p) => p.z > FACHADA_Z - 1 && Math.abs(p.x) < 1 },
+      { a: 'portales', si: (p) => cercaDe(p, PORTAL_EXPLANADA) },
+    ],
+  },
+  // Sala redonda con un arco hacia cada lugar: se cruza caminando.
+  portales: {
+    limitar: (p) => {
+      const d = Math.hypot(p.x, p.z)
+      const max = SALA_PORTALES.radio - 0.5
+      if (d > max) { p.x *= max / d; p.z *= max / d }
+    },
+    salidas: DESTINOS.map((d) => ({ a: d.a, si: (p) => cercaDe(p, d, 1) })),
+  },
+  // La isla tiene relieve (sueloEn) y agua honda donde se nada (nadaEn).
+  isla: {
+    limitar: limitarIsla,
+    camara: camaraIsla,
+    sueloEn: sueloIsla,
+    nadaEn: nadaEnIsla,
+    fondoEn: (p) => alturaIsla(p.x, p.z), // hasta dónde se puede bajar buceando
+    superficie: 'pasto',
+    salidas: [{ a: 'portales', si: (p) => cercaDe(p, ISLA.portal) }],
   },
 }
 
@@ -155,6 +183,9 @@ export const INICIOS = {
   banos: { pos: [-3.4, 0, 0], yaw: -Math.PI / 2 },
   'camerino<banos': { pos: [5.3, 0, -1], yaw: Math.PI / 2 },
   'camerino<palco': { pos: [-5.3, 0, -1], yaw: -Math.PI / 2 },
+  portales: { pos: [0, 0, 0.5], yaw: 0 },
+  isla: { pos: [ISLA.inicio.x, alturaIsla(ISLA.inicio.x, ISLA.inicio.z), ISLA.inicio.z], yaw: 0 },
+  'explanada<portales': { pos: [-16, 0, 4.2], yaw: -Math.PI / 2 },
 }
 
 export const inicioDe = (lugar, desde) => INICIOS[`${lugar}<${desde}`] || INICIOS[lugar]

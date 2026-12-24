@@ -58,3 +58,39 @@ el navegador donde se marcó y la otra persona no lo ve.
 
 **Privacidad:** el nombre es solo una etiqueta y no verifica qué persona escribe.
 No compartas información sensible.
+
+## Multijugador
+
+Caminar juntos por el estadio, patear la misma pelota, ver los goles del otro y
+compartir la tele de la sala de trofeos usa Firebase Realtime Database. Sin
+configurarlo, el estadio sigue funcionando para una sola persona.
+
+1. En la consola de Firebase: **Authentication → Sign-in method → Anónimo → Habilitar**.
+2. **Realtime Database → Crear base de datos**. Copia su URL al archivo `.env`:
+
+   ```env
+   VITE_FIREBASE_DATABASE_URL=https://TU-PROYECTO-default-rtdb.firebaseio.com
+   ```
+
+3. En **Realtime Database → Reglas** pega el contenido de `database.rules.json` y publica.
+4. Reinicia Vite (o vuelve a desplegar).
+
+Cada quien elige con el botón **👤 Soy …** si juega como Cheva o como Iván.
+Para probar en una sola computadora basta abrir dos pestañas.
+
+## Minijuegos, portales e isla
+
+El celular del juego (tecla **E**) tiene un menú de apps: Chat, Brújula (mapa),
+Penales, Tesoro, Cine, Álbum de figuritas, Cámara, Barra (ritmo), Trivia, Tienda
+y Trofeos. Sus datos van en Firestore, en la colección `juegos` (un documento
+por juego, como el ludo), así que no hace falta tocar reglas nuevas.
+
+- **Monedas 🪙**: se ganan con goles, penales, tesoros, trivia y la coreografía;
+  se gastan en la tienda (accesorios del avatar y sobres de figuritas).
+- **Gestos**: teclas **1-4** (saludar, abrazo, beso, bailar).
+- **Cine**: el video sale en el videomarcador. Si el video está en Firebase
+  Storage, el bucket necesita CORS para el dominio del sitio.
+- **Portales**: el arco junto al ingreso de la explanada lleva a la sala de
+  portales, y de ahí a la cancha, el palco, el camerino, la sala de trofeos, la
+  explanada y la **Isla de Navidad** (playa, mar y laguna para nadar, nieve).
+  También se entra directo con `#portales` o `#isla`.

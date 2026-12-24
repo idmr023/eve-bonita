@@ -1,13 +1,26 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
+import { Compass, MessageCircle } from 'lucide-react'
 import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore'
 import Chat from './Chat'
+import Mapa from './Mapa'
+import Penales from './apps/Penales'
+import Tesoro from './apps/Tesoro'
+import Cine from './apps/Cine'
+import Album from './apps/Album'
+import Camara from './apps/Camara'
+import Ritmo from './apps/Ritmo'
+import Trivia from './apps/Trivia'
+import Tienda from './apps/Tienda'
+import Logros from './apps/Logros'
+import { saldoDe, useJuego } from '../lib/juegos'
 import { db } from '../lib/firebase'
 import { esFuturo, resumen } from '../lib/chat'
 
 // El celular de Cheva: un iPhone 12 (cantos planos de aluminio, muesca ancha,
 // pantalla de 390 x 844). Sale con la tecla E mostrando los últimos mensajes en
-// la pantalla de bloqueo; con un clic se acerca y se abre el chat.
+// la pantalla de bloqueo; con un clic se acerca y muestra el menú con sus apps:
+// el chat y la brújula (un mapa de dónde está la otra persona).
 
 const ANCHO = 390
 const ALTO = 844
@@ -72,14 +85,54 @@ function Bloqueo({ ahora, mensajes }) {
           </div>
         ))}
       </div>
-      <p className="mt-auto pb-10 text-center text-[17px] font-medium text-white/90">Toca para abrir el chat</p>
+      <p className="mt-auto pb-10 text-center text-[17px] font-medium text-white/90">Toca para desbloquear</p>
     </div>
   )
 }
 
-export default function Celular({ etapa, onAbrir, onCerrar }) {
+const APPS = [
+  { id: 'chat', nombre: 'Chat', titulo: 'Nuestro chat', Icono: MessageCircle, fondo: 'from-[#5df777] to-[#0cbd2a]' },
+  { id: 'mapa', nombre: 'Brújula', titulo: 'Brújula', Icono: Compass, fondo: 'from-[#3a3f5c] to-[#11132a]' },
+  { id: 'penales', nombre: 'Penales', titulo: 'Penales', emoji: '🥅', fondo: 'from-[#3fae6b] to-[#0f5a31]', App: Penales },
+  { id: 'tesoro', nombre: 'Tesoro', titulo: 'Búsqueda del tesoro', emoji: '🎁', fondo: 'from-[#7b5cff] to-[#3a1d8a]', App: Tesoro },
+  { id: 'cine', nombre: 'Cine', titulo: 'Cine', emoji: '🎬', fondo: 'from-[#454a5e] to-[#14151f]', App: Cine },
+  { id: 'album', nombre: 'Álbum', titulo: 'Figuritas', emoji: '📒', fondo: 'from-[#ffd76a] to-[#e89a1c]', App: Album },
+  { id: 'camara', nombre: 'Cámara', titulo: 'Cámara', emoji: '📸', fondo: 'from-[#dfe3ea] to-[#8d95a5]', App: Camara },
+  { id: 'ritmo', nombre: 'Barra', titulo: 'Coreografía', emoji: '🥁', fondo: 'from-[#c22f45] to-[#5a0c1a]', App: Ritmo },
+  { id: 'trivia', nombre: 'Trivia', titulo: 'Trivia de pareja', emoji: '🧠', fondo: 'from-[#5b8cff] to-[#1b2a6a]', App: Trivia },
+  { id: 'tienda', nombre: 'Tienda', titulo: 'Tienda', emoji: '🧣', fondo: 'from-[#ff9db0] to-[#c2476a]', App: Tienda },
+  { id: 'logros', nombre: 'Trofeos', titulo: 'Trofeos', emoji: '🏆', fondo: 'from-[#f5d67b] to-[#a8791a]', App: Logros },
+]
+
+// Pantalla de inicio: las apps del celular.
+function Inicio({ ahora, onApp, personaje }) {
+  const billetera = useJuego('billetera')
+  return (
+    <div className="flex h-full flex-col bg-gradient-to-b from-[#3a0a12] via-[#8a1f2e] to-[#ff8fa3] text-white">
+      <BarraEstado ahora={ahora} clara />
+      <div className="mt-10 grid grid-cols-4 gap-y-6 px-6">
+        {APPS.map(({ id, nombre, Icono, emoji, fondo }) => (
+          <button key={id} type="button" onClick={() => onApp(id)} className="flex flex-col items-center gap-1.5">
+            <span className={`grid h-[64px] w-[64px] place-items-center rounded-[16px] bg-gradient-to-b ${fondo} shadow-lg transition active:scale-90`}>
+              {Icono ? <Icono size={38} strokeWidth={2} color={id === 'mapa' ? '#ff5d73' : '#ffffff'} /> : <span className="text-[34px] leading-none">{emoji}</span>}
+            </span>
+            <span className="text-[13px] font-medium drop-shadow">{nombre}</span>
+          </button>
+        ))}
+      </div>
+      <p className="mt-auto pb-12 text-center text-[15px] font-semibold drop-shadow">Tus monedas: {saldoDe(billetera, personaje)} 🪙</p>
+    </div>
+  )
+}
+
+// ctx: lo que necesitan las apps: { estado, lugar, personaje, fotos, planes, selfie }
+export default function Celular({ etapa, onAbrir, onCerrar, ctx }) {
+  const { estado, lugar, personaje } = ctx
   const ahora = usarHora()
   const mensajes = usarUltimos()
+  // Con el celular acercado: 'menu' (pantalla de inicio), 'chat' o 'mapa'.
+  const [app, setApp] = useState('menu')
+  const abierta = APPS.find((a) => a.id === app)
   const [pantalla, setPantalla] = useState(() => [window.innerWidth, window.innerHeight])
   const enChat = etapa === 'chat'
 
@@ -105,7 +158,7 @@ export default function Celular({ etapa, onAbrir, onCerrar }) {
       {enChat && <motion.div className="pointer-events-auto absolute inset-0 bg-noche/55 backdrop-blur-[2px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} onClick={onCerrar} />}
       <motion.div
         role="dialog"
-        aria-label={enChat ? 'Chat en el celular' : 'Celular: últimos mensajes'}
+        aria-label={enChat ? (abierta ? `${abierta.titulo} en el celular` : 'Celular: menú') : 'Celular: últimos mensajes'}
         initial={{ ...enMano, y: pantalla[1], rotate: -25 }}
         animate={enChat ? { scale: cabe, rotate: 0, x: 0, y: 0 } : enMano}
         exit={{ ...enMano, y: pantalla[1], rotate: -25 }}
@@ -123,18 +176,20 @@ export default function Celular({ etapa, onAbrir, onCerrar }) {
         <div className="absolute inset-0 rounded-[58px] bg-gradient-to-br from-[#d8d2f5] via-[#b7afe6] to-[#8f86c9] shadow-[0_30px_80px_rgba(0,0,0,0.55),inset_0_0_3px_rgba(255,255,255,0.8)]" />
         <div className="absolute inset-[4px] rounded-[54px] bg-black" />
         <div className="absolute overflow-hidden rounded-[44px] bg-black" style={{ inset: MARCO }}>
-          {enChat ? (
+          {enChat && !abierta ? (
+            <Inicio ahora={ahora} onApp={setApp} personaje={personaje} />
+          ) : enChat ? (
             <div className="flex h-full flex-col bg-crema">
               <BarraEstado ahora={ahora} />
               <div className="flex shrink-0 items-center justify-between border-b border-rosa-claro bg-white/80 px-4 py-2">
-                <button type="button" onClick={onCerrar} className="text-[15px] font-semibold text-[#007aff]">‹ Guardar celular</button>
-                <span className="font-display text-[17px] font-bold text-tinta">Nuestro chat</span>
-                <span className="w-[110px]" />
+                <button type="button" onClick={() => setApp('menu')} className="w-[80px] text-left text-[15px] font-semibold text-[#007aff]">‹ Inicio</button>
+                <span className="font-display text-[17px] font-bold text-tinta">{abierta.titulo}</span>
+                <button type="button" onClick={onCerrar} className="w-[80px] text-right text-[15px] font-semibold text-[#007aff]">Guardar</button>
               </div>
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-                <Chat flotante celular />
+              <div className={`relative min-h-0 flex-1 overscroll-contain ${app === 'chat' ? 'overflow-y-auto' : 'overflow-hidden'}`}>
+                {app === 'chat' ? <Chat flotante celular /> : app === 'mapa' ? <Mapa estado={estado} lugar={lugar} personaje={personaje} /> : <abierta.App {...ctx} />}
               </div>
-              <div className="h-[26px] shrink-0 bg-crema" />
+              <div className={`h-[26px] shrink-0 ${app === 'chat' ? 'bg-crema' : 'bg-black'}`} />
             </div>
           ) : (
             <Bloqueo ahora={ahora} mensajes={mensajes} />
@@ -145,7 +200,7 @@ export default function Celular({ etapa, onAbrir, onCerrar }) {
             <i className="absolute left-[142px] top-[7px] h-[10px] w-[10px] rounded-full bg-[#101828] ring-1 ring-[#1f2937]" />
           </div>
           {/* barra de inicio */}
-          <div className={`pointer-events-none absolute bottom-[8px] left-1/2 h-[5px] w-[134px] -translate-x-1/2 rounded-full ${enChat ? 'bg-black/80' : 'bg-white/90'}`} />
+          <div className={`pointer-events-none absolute bottom-[8px] left-1/2 h-[5px] w-[134px] -translate-x-1/2 rounded-full ${enChat && app === 'chat' ? 'bg-black/80' : 'bg-white/90'}`} />
         </div>
       </motion.div>
     </div>

@@ -88,7 +88,7 @@ function Televisor({ capitulo, ...props }) {
   )
 }
 
-export default function Museo({ planes = [], capituloTV = 0 }) {
+export default function Museo({ planes = [], capituloTV = 0, children }) {
   const cumplidos = planes.filter((p) => p.hecho).slice(0, 6)
   return (
     <group>
@@ -108,6 +108,7 @@ export default function Museo({ planes = [], capituloTV = 0 }) {
       <mesh position={[ANCHO / 2, ALTO / 2, 0]} rotation={[0, -Math.PI / 2, 0]}><planeGeometry args={[FONDO, ALTO]} /><meshStandardMaterial color={NEGRO} /></mesh>
 
       <MuroDeFrases />
+      {children}
 
       {/* vitrina con los planes cumplidos como trofeos */}
       <group position={[ANCHO / 2 - 0.55, 0, -1.25]} rotation={[0, -Math.PI / 2, 0]} userData={{ zona: 'agenda' }}>
