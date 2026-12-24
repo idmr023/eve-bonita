@@ -209,7 +209,8 @@ export default function Jugador({ lugar, desde, vista, estado, activo, entrada, 
     const aqui = LUGARES[lugar]
     const salida = aqui.salidas.find((x) => x.si(p))
     if (salida) cb.current.onIrA?.(salida.a)
-    if (!butaca) aqui.limitar(p)
+    // algunos lugares mueven de golpe a quien camina (la dimensión rota): la cámara salta con él
+    const deGolpe = !butaca && aqui.limitar(p) === true
 
     // Salto y gravedad.
     // el piso puede tener relieve (la isla) y partes hondas donde se nada
@@ -241,6 +242,9 @@ export default function Jugador({ lugar, desde, vista, estado, activo, entrada, 
         enAire.current = false
         sonarAterrizaje(superficie)
       }
+    } else if (p.y > nivel + 0.8) {
+      // se acabó el piso: cae
+      enAire.current = true
     } else {
       p.y = nivel
     }
@@ -275,9 +279,10 @@ export default function Jugador({ lugar, desde, vista, estado, activo, entrada, 
         Math.max(Math.min(suelo, p.y) + 0.25 * ESCALA_CHEVA, mira.y - Math.sin(pt) * TERCERA.distancia),
         mira.z + c * Math.cos(pt) * TERCERA.distancia,
       )
-      aqui.limitar(camTercera)
+      if (!aqui.camaraLibre) aqui.limitar(camTercera) // (en la dimensión rota las trampas son solo para quien camina)
       aqui.camara?.(mira, camTercera) // que no quede una pared en medio
-      camera.position.lerp(camTercera, 1 - Math.exp(-dt * 18))
+      if (deGolpe) camera.position.copy(camTercera)
+      else camera.position.lerp(camTercera, 1 - Math.exp(-dt * 18))
       camera.rotation.set(pt, yaw, 0, 'YXZ')
     }
 

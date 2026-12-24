@@ -30,7 +30,7 @@ const SALAS = {
   explanada: { nombre: 'Explanada', caja: [18, 500, 172, 96], x: [LIMITE_AFUERA.x0, LIMITE_AFUERA.x1], z: [FACHADA_Z, LIMITE_AFUERA.z0], color: '#4a5568' },
   isla: { nombre: 'Isla de Navidad', caja: [200, 500, 172, 96], x: [-ISLA.limite, ISLA.limite], z: [-ISLA.limite, ISLA.limite], color: '#1f7fa3' },
 }
-const NOMBRES_LUGAR = { estadio: 'la cancha', palco: 'el palco', camerino: 'el camerino', museo: 'la sala de trofeos', banos: 'los baños', explanada: 'la explanada', isla: 'la isla de Navidad', portales: 'la sala de portales' }
+const NOMBRES_LUGAR = { rota: 'un lugar que no debería existir', estadio: 'la cancha', palco: 'el palco', camerino: 'el camerino', museo: 'la sala de trofeos', banos: 'los baños', explanada: 'la explanada', isla: 'la isla de Navidad', portales: 'la sala de portales' }
 const COLORES = { cheva: '#e0527a', ivan: '#1f5fae' }
 const entre = (v, [a, b]) => Math.min(1, Math.max(0, (v - a) / (b - a)))
 

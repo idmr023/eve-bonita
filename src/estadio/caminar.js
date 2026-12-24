@@ -2,6 +2,7 @@ import { A0, B0, ESCALA_ESTADIO as S } from './Estadio'
 import { MESA_LUDO, PALCO, PUERTA_PALCO } from './PalcoDeudora'
 import { COLUMNAS, FACHADA_Z, MONOLITO, MURAL, RAMPA } from './Explanada'
 import { CAJAS_AFUERA, LIMITE_AFUERA, PUERTA_AFUERA } from './Ciudad'
+import { ROTA, limitarRota, sueloRota } from './relieveRota'
 import { ISLA, alturaIsla, camaraIsla, limitarIsla, nadaEnIsla, sueloIsla } from './relieveIsla'
 import { DESTINOS, SALA_PORTALES } from './Portales'
 
@@ -151,10 +152,23 @@ export const LUGARES = {
   portales: {
     limitar: (p) => {
       const d = Math.hypot(p.x, p.z)
-      const max = SALA_PORTALES.radio - 0.5
+      // el borde no tiene baranda: se puede saltar al vacío
+      const max = SALA_PORTALES.radio + 9
       if (d > max) { p.x *= max / d; p.z *= max / d }
     },
-    salidas: DESTINOS.map((d) => ({ a: d.a, si: (p) => cercaDe(p, d, 1) })),
+    sueloEn: (p) => (Math.hypot(p.x, p.z) <= SALA_PORTALES.radio + 0.1 ? 0 : -80),
+    salidas: [
+      ...DESTINOS.map((d) => ({ a: d.a, si: (p) => p.y > -0.5 && cercaDe(p, d, 1) })),
+      // quien cae al vacío va a parar a la dimensión rota
+      { a: 'rota', si: (p) => p.y < -14 },
+    ],
+  },
+  // La dimensión rota: escaleras y puertas que no llevan a ningún lado.
+  rota: {
+    limitar: limitarRota,
+    camaraLibre: true,
+    sueloEn: sueloRota,
+    salidas: [{ a: 'portales', si: (p) => p.y < 0.6 && cercaDe(p, ROTA.portal) }],
   },
   // La isla tiene relieve (sueloEn) y agua honda donde se nada (nadaEn).
   isla: {
@@ -184,6 +198,7 @@ export const INICIOS = {
   'camerino<banos': { pos: [5.3, 0, -1], yaw: Math.PI / 2 },
   'camerino<palco': { pos: [-5.3, 0, -1], yaw: -Math.PI / 2 },
   portales: { pos: [0, 0, 0.5], yaw: 0 },
+  rota: { pos: [0, ROTA.caida, 3], yaw: 0 }, // se llega cayendo
   isla: { pos: [ISLA.inicio.x, alturaIsla(ISLA.inicio.x, ISLA.inicio.z), ISLA.inicio.z], yaw: 0 },
   'explanada<portales': { pos: [-16, 0, 4.2], yaw: -Math.PI / 2 },
 }

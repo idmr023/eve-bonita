@@ -329,7 +329,7 @@ export function SonidoTribuna({ lugar, aereo, estado, sonando }) {
     const paso = r.ajuste
     r.ajuste = 0
     // en los salones apenas se cuela; por los portales ya no se oye nada
-    let nivel = lugar === 'portales' || lugar === 'isla' ? 0 : 0.06
+    let nivel = lugar === 'portales' || lugar === 'isla' || lugar === 'rota' ? 0 : 0.06
     const afuera = lugar === 'estadio'
     if (afuera) {
       if (aereo) nivel = 0.6

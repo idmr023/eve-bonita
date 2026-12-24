@@ -46,6 +46,7 @@ import Isla from './estadio/Isla'
 import SalaPortales, { ArcoPortal } from './estadio/Portales'
 import { PORTAL_EXPLANADA } from './estadio/caminar'
 import SonidoMundo from './estadio/SonidoMundo'
+import DimensionRota from './estadio/DimensionRota'
 import { PantallaCine, Tesoro3D, VitrinaLogros } from './estadio/Extras'
 import { DURACION_GESTO, GESTOS } from './estadio/Gesto'
 import { EVENTO_BOLA } from './estadio/BolasDeNieve'
@@ -63,7 +64,7 @@ const Efectos = perezoso(() => import('./estadio/Efectos'))
 
 const ZONAS_POR_ID =Object.fromEntries(ZONAS.map((z) => [z.id, z]))
 const FRASES_LED = [...RAZONES.map((r) => r.titulo), ...FRASES_FONDO]
-const TITULOS = { estadio: 'Estadio Monumental de Cheva', palco: 'Palco de la deudora', camerino: 'Camerino', museo: 'Sala de trofeos', explanada: 'Explanada del Monumental',banos: 'Baños y duchas', isla: 'Isla de Navidad', portales: 'Sala de portales' }
+const TITULOS = { rota: 'Dimensión rota', estadio: 'Estadio Monumental de Cheva', palco: 'Palco de la deudora', camerino: 'Camerino', museo: 'Sala de trofeos', explanada: 'Explanada del Monumental',banos: 'Baños y duchas', isla: 'Isla de Navidad', portales: 'Sala de portales' }
 const enEstadio = (lugar) => lugar === 'estadio' || lugar === 'palco'
 
 // La música del bombo se oye más fuerte cerca de la Trinchera Norte; en los salones, bajita.
@@ -141,6 +142,8 @@ function Escena({ calidad, modo, lugar, desde, vista, foco, fotos, planes, plane
         <Isla calidad={calidad} estado={estado} activo={jugador.activo} />
       ) : lugar === 'portales' ? (
         <SalaPortales />
+      ) : lugar === 'rota' ? (
+        <DimensionRota calidad={calidad} />
       ) : (
         <>
           <color attach="background" args={['#11132a']} />
@@ -214,7 +217,7 @@ function Escena({ calidad, modo, lugar, desde, vista, foco, fotos, planes, plane
       )}
 
       {/* Resplandor de reflectores, pantallas y bengalas (en celular no, por rendimiento). */}
-      {calidad !== 'baja' && lugar !== 'isla' && <Efectos calidad={calidad} />}
+      {calidad !== 'baja' && lugar !== 'isla' && lugar !== 'rota' && <Efectos calidad={calidad} />}
     </>
   )
 }
@@ -355,7 +358,7 @@ export default function App() {
   const [yaSeMovio, setYaSeMovio] = useState(false)
   const estadoJugador = useRef(null)
   if (!estadoJugador.current) estadoJugador.current = crearEstadoJugador()
-  const [lugar, setLugar] = useState(() => ({ galeria: 'camerino', planes: 'camerino', explanada: 'explanada', deudas: 'palco', theater: 'museo', isla: 'isla', portales: 'portales' }[anclaActual()] || 'portales'))
+  const [lugar, setLugar] = useState(() => ({ galeria: 'camerino', planes: 'camerino', explanada: 'explanada', deudas: 'palco', theater: 'museo', isla: 'isla', portales: 'portales', rota: 'rota' }[anclaActual()] || 'portales'))
   // Al abrir la página se aparece en la sala de portales; de ahí se elige el estadio o la isla.
   const [desde, setDesde] = useState(() => (anclaActual() ? null : 'inicio'))
   const lugarActual = useRef(lugar)
