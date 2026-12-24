@@ -2,7 +2,7 @@ import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 
-// Gestos del avatar (teclas 1 a 4): el cuerpo hace el gesto (en ChevaModelo)
+// Gestos del avatar (teclas 1 a 4 para los primeros; todos en la rueda del clic central): el cuerpo hace el gesto (en ChevaModelo)
 // y sobre la cabeza sube su dibujito, para que el otro lo vea de lejos.
 
 export const GESTOS = [
@@ -10,6 +10,14 @@ export const GESTOS = [
   { id: 'abrazo', emoji: '🤗', nombre: 'Abrazo' },
   { id: 'beso', emoji: '😘', nombre: 'Beso' },
   { id: 'baile', emoji: '💃', nombre: 'Bailar' },
+  { id: 'festejo', emoji: '🙌', nombre: 'Festejar' },
+  { id: 'aplauso', emoji: '👏', nombre: 'Aplaudir' },
+  { id: 'corazon', emoji: '❤️', nombre: 'Te quiero' },
+  { id: 'risa', emoji: '😂', nombre: 'Reír' },
+  { id: 'si', emoji: '👍', nombre: 'Sí' },
+  { id: 'no', emoji: '🙅', nombre: 'No' },
+  { id: 'llanto', emoji: '😭', nombre: 'Llorar' },
+  { id: 'enojo', emoji: '😡', nombre: 'Enojarse' },
 ]
 export const DURACION_GESTO = 2600
 

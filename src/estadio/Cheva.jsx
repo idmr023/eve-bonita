@@ -174,6 +174,19 @@ function Pelo({ refMelena, corto = false }) {
 // Si no, se queda en su sitio y se voltea a mirar la cámara.
 // personaje: 'cheva' o 'ivan' (mismo cuerpo, con pelo corto, pantalón oscuro y su nombre en la espalda).
 // accesorios: lo que lleva puesto de la tienda, p. ej. "bufanda,gorro".
+// Poses de los gestos de la rueda. Por cada brazo: [giro z, giro x] (z abre el brazo hacia
+// afuera y arriba; x negativo lo lleva al frente). cabeza: [x, y, z]. salto: cuánto brinca.
+const POSES = {
+  festejo: (t) => ({ der: [-2.8 + Math.sin(t * 10) * 0.2, 0], izq: [2.8 - Math.sin(t * 10) * 0.2, 0], cabeza: [-0.25, 0, 0], salto: Math.abs(Math.sin(t * 7)) * 0.22 }),
+  aplauso: (t) => { const a = 0.32 + Math.sin(t * 16) * 0.24; return { der: [a, -1.4], izq: [-a, -1.4] } },
+  corazon: (t) => ({ der: [-2.25, -0.25], izq: [2.25, -0.25], cabeza: [0, 0, Math.sin(t * 3) * 0.18], salto: Math.abs(Math.sin(t * 3)) * 0.04 }),
+  risa: (t) => ({ der: [0.5, -0.9], izq: [-0.5, -0.9], cabeza: [-0.32 + Math.sin(t * 18) * 0.06, 0, 0], salto: Math.abs(Math.sin(t * 16)) * 0.05 }),
+  si: (t) => ({ der: [-0.1, -1.5], izq: [0.14, 0], cabeza: [0.12 + Math.sin(t * 9) * 0.2, 0, 0] }),
+  no: (t) => ({ der: [0.9, -1.15], izq: [-0.9, -1.15], cabeza: [0, Math.sin(t * 9) * 0.5, 0] }),
+  llanto: (t) => ({ der: [0.42, -2.25], izq: [-0.42, -2.25], cabeza: [0.45, 0, Math.sin(t * 9) * 0.06], salto: Math.abs(Math.sin(t * 9)) * 0.02 }),
+  enojo: (t) => ({ der: [-0.75, 0.35], izq: [0.75, 0.35], cabeza: [0.15, Math.sin(t * 20) * 0.08, 0], salto: Math.abs(Math.sin(t * 12)) * 0.05 }),
+}
+
 export function ChevaModelo({ camiseta = 'u', onElegir, controlada = false, movimiento, conBalon = true, personaje = 'cheva', accesorios = '' }) {
   const lleva = (a) => accesorios.split(',').includes(a)
   const el = personaje === 'ivan'
@@ -206,6 +219,7 @@ export function ChevaModelo({ camiseta = 'u', onElegir, controlada = false, movi
     const gesto = controlada ? movimiento?.current?.emote || null : null
     const nada = controlada && !!movimiento?.current?.nadando
     const baile = gesto === 'baile'
+    const pose = POSES[gesto]?.(t) // los demás gestos de la rueda
     const abrazo = gesto === 'abrazo'
     const v = nada ? 1 : controlada ? Math.min(movimiento?.current?.velocidad || 0, 1.6) : 0
     fase.current += dt * (4 + v * 6) * (v > 0.05 ? 1 : 0)
@@ -215,7 +229,7 @@ export function ChevaModelo({ camiseta = 'u', onElegir, controlada = false, movi
       piernaDer.current.rotation.x += (-paso * 0.55 * v - piernaDer.current.rotation.x) * kp
     }
     if (controlada && raiz.current) {
-      raiz.current.position.y = baile ? Math.abs(Math.sin(t * 8)) * 0.14 : nada ? 0 : Math.abs(paso) * 0.05 * v
+      raiz.current.position.y = pose?.salto ? pose.salto : baile ? Math.abs(Math.sin(t * 8)) * 0.14 : nada ? 0 : Math.abs(paso) * 0.05 * v
       raiz.current.rotation.y += ((baile ? Math.sin(t * 4) * 0.6 : 0) - raiz.current.rotation.y) * kp
     } else if (raiz.current) {
       // Siempre se voltea a mirar a quien la visita.
@@ -232,18 +246,19 @@ export function ChevaModelo({ camiseta = 'u', onElegir, controlada = false, movi
       cabeza.current.rotation.y = Math.sin(t * 0.7) * 0.22 * Math.max(0, 1 - v)
       cabeza.current.rotation.z = Math.sin(t * 0.9) * 0.06
       cabeza.current.rotation.x = nada ? -0.9 : gesto === 'beso' ? 0.25 : 0
+      if (pose?.cabeza) { cabeza.current.rotation.x = pose.cabeza[0]; cabeza.current.rotation.y = pose.cabeza[1]; cabeza.current.rotation.z = pose.cabeza[2] }
     }
     if (brazoDer.current) {
       // Saluda de vez en cuando, solo si está quieta.
       const saluda = gesto === 'saludo' || (!gesto && !nada && v < 0.05 && t % 7 < 2.2)
-      const z = baile ? -2.7 + Math.sin(t * 10) * 0.3 : abrazo ? -0.55 : saluda ? -2.6 + Math.sin(t * 9) * 0.35 : -0.14
-      const x = nada ? -2.7 + paso * 1.1 : abrazo ? -1.35 : gesto === 'beso' ? -1.9 : saluda || baile ? 0 : paso * 0.5 * v
+      const z = pose ? pose.der[0] : baile ? -2.7 + Math.sin(t * 10) * 0.3 : abrazo ? -0.55 : saluda ? -2.6 + Math.sin(t * 9) * 0.35 : -0.14
+      const x = pose ? pose.der[1] : nada ? -2.7 + paso * 1.1 : abrazo ? -1.35 : gesto === 'beso' ? -1.9 : saluda || baile ? 0 : paso * 0.5 * v
       brazoDer.current.rotation.z += (z - brazoDer.current.rotation.z) * (gesto ? kp : k)
       brazoDer.current.rotation.x += (x - brazoDer.current.rotation.x) * kp
     }
     if (brazoIzq.current) {
-      const z = baile ? 2.7 + Math.sin(t * 10 + 1) * 0.3 : abrazo ? 0.55 : 0.14 + Math.sin(t * 1.3) * 0.04
-      const x = nada ? -2.7 - paso * 1.1 : abrazo ? -1.35 : baile ? 0 : -paso * 0.5 * v
+      const z = pose ? pose.izq[0] : baile ? 2.7 + Math.sin(t * 10 + 1) * 0.3 : abrazo ? 0.55 : 0.14 + Math.sin(t * 1.3) * 0.04
+      const x = pose ? pose.izq[1] : nada ? -2.7 - paso * 1.1 : abrazo ? -1.35 : baile ? 0 : -paso * 0.5 * v
       brazoIzq.current.rotation.z += (z - brazoIzq.current.rotation.z) * kp
       brazoIzq.current.rotation.x += (x - brazoIzq.current.rotation.x) * kp
     }

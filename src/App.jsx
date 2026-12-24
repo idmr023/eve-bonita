@@ -49,6 +49,7 @@ import SonidoMundo from './estadio/SonidoMundo'
 import DimensionRota from './estadio/DimensionRota'
 import { PantallaCine, Tesoro3D, VitrinaLogros } from './estadio/Extras'
 import { DURACION_GESTO, GESTOS } from './estadio/Gesto'
+import RuedaGestos from './components/RuedaGestos'
 import { EVENTO_BOLA } from './estadio/BolasDeNieve'
 import { EVENTO_AVISO, contar, useJuego } from './lib/juegos'
 import { puestoDe } from './components/apps/Tienda'
@@ -378,7 +379,7 @@ export default function App() {
     window.addEventListener(EVENTO_AVISO, ver)
     return () => { window.removeEventListener(EVENTO_AVISO, ver); clearTimeout(id) }
   }, [])
-  // Gestos (teclas 1 a 4): el avatar lo hace un momento y el otro lo ve.
+  // Gestos (teclas 1 a 4, o la rueda del clic central): el avatar lo hace un momento y el otro lo ve.
   const hacerGesto = useCallback((i) => {
     const g = GESTOS[i]
     if (!g) return
@@ -804,7 +805,7 @@ export default function App() {
       {activo && !tactil && !yaSeMovio && !bloqueado && (
         <div className="pointer-events-none absolute inset-x-0 bottom-28 z-30 flex justify-center px-4">
           <div className="rounded-[20px] bg-white/90 px-5 py-3 text-center text-sm text-tinta/80 shadow-xl">
-            <p><b>WASD</b> o flechas para caminar • <b>Shift</b> correr • <b>Espacio</b> saltar • <b>C</b> cambiar a 3ª persona • <b>1-4</b> gestos</p>
+            <p><b>WASD</b> o flechas para caminar • <b>Shift</b> correr • <b>Espacio</b> saltar • <b>C</b> cambiar a 3ª persona • <b>1-4</b> o <b>clic central</b>: gestos</p>
             <p><b>Clic</b> en la pantalla para mirar con el mouse • apunta y <b>clic</b> o <b>E</b> para entrar • <b>E</b> sin apuntar: celular 📱 • <b>Enter</b> chat 💬 • <b>Esc</b> suelta el mouse</p>
             <p className="text-xs text-tinta/50 mt-1">Siempre de frente: ingreso → explanada → sala de trofeos → camerino → cancha. Del camerino salen los baños y la escalera a los palcos</p>
           </div>
@@ -904,12 +905,10 @@ export default function App() {
         </nav>
       </div>
 
-      {/* Gestos: botones para quien juega con el dedo (con teclado son 1, 2, 3 y 4) */}
+      {/* Gestos: la rueda (clic central, o su botón con el dedo); con teclado, 1 a 4 son los primeros */}
+      <RuedaGestos activo={activo} tactil={tactil} estado={estadoJugador} onGesto={hacerGesto} />
       {activo && tactil && (
         <div className="absolute left-3 top-1/2 z-30 flex -translate-y-1/2 flex-col gap-2">
-          {GESTOS.map((g, i) => (
-            <button key={g.id} type="button" aria-label={g.nombre} onClick={() => hacerGesto(i)} className="grid h-10 w-10 place-items-center rounded-full bg-white/80 text-xl shadow-lg active:scale-90">{g.emoji}</button>
-          ))}
           {lugar === 'isla' && (
             <button type="button" aria-label="Lanzar bola de nieve" onClick={() => window.dispatchEvent(new Event(EVENTO_BOLA))} className="grid h-10 w-10 place-items-center rounded-full bg-white/80 text-xl shadow-lg active:scale-90">❄️</button>
           )}

@@ -110,7 +110,7 @@ export default function Jugador({ lugar, desde, vista, estado, activo, entrada, 
     const bloqueado = () => document.pointerLockElement === gl.domElement
     const esCampoDeTexto = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') || e.target?.isContentEditable
     const mover = (e) => {
-      if (!bloqueado()) return
+      if (!bloqueado() || estado.current.rueda) return // con la rueda de gestos abierta no se gira
       estado.current.yaw -= e.movementX * SENSIBILIDAD
       pitch.current = limitarPitch(pitch.current - e.movementY * SENSIBILIDAD)
     }

@@ -73,15 +73,61 @@ function Puerta({ position, rotation, color = '#7dff7a', texto }) {
   )
 }
 
-function Cartel({ position, rotation, children, color = '#ffd23f' }) {
-  return (
-    <group position={position} rotation={rotation}>
-      <mesh position={[0, 0.9, 0]}><cylinderGeometry args={[0.04, 0.04, 1.8, 8]} /><meshStandardMaterial color="#d8d3ee" /></mesh>
-      <mesh position={[0, 1.75, 0]}><boxGeometry args={[1.9, 0.5, 0.06]} /><meshStandardMaterial color={color} /></mesh>
-      <Text position={[0, 1.75, 0.04]} fontSize={0.2} color="#11132a" anchorX="center" anchorY="middle" fontWeight={700}>{children}</Text>
-      <Text position={[0, 1.75, -0.04]} rotation={[0, Math.PI, 0]} fontSize={0.2} color="#11132a" anchorX="center" anchorY="middle" fontWeight={700}>{children}</Text>
-    </group>
-  )
+// El fondo: ojos que miran, espirales y rayas chillonas, repetido por todo el cielo.
+// Cada cosa se pinta también corrida un mosaico entero, para que al repetirse no se note la unión.
+function texturaFondo() {
+  const T = 512
+  const c = document.createElement('canvas')
+  c.width = c.height = T
+  const g = c.getContext('2d')
+  const r = azar(1234)
+  // rayas en diagonal
+  const rayas = ['#2b0a5c', '#0a3d5c', '#5c0a45', '#0a5c3a']
+  for (let i = -T; i < T * 2; i += 32) {
+    g.fillStyle = rayas[((i / 32) % rayas.length + rayas.length) % rayas.length]
+    g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 32, 0); g.lineTo(i + 32 - T, T); g.lineTo(i - T, T); g.closePath(); g.fill()
+  }
+  const repetido = (x, y, pintar) => { for (const dx of [-T, 0, T]) for (const dy of [-T, 0, T]) { g.save(); g.translate(x + dx, y + dy); pintar(); g.restore() } }
+  // zigzags
+  g.lineWidth = 5
+  for (let k = 0; k < 4; k++) {
+    g.strokeStyle = COLORES[k % COLORES.length]
+    g.beginPath()
+    for (let x = 0; x <= T; x += 32) g.lineTo(x, 64 + k * 128 + ((x / 32) % 2 ? 22 : -22))
+    g.stroke()
+  }
+  // espirales
+  for (let k = 0; k < 5; k++) {
+    const x = r() * T; const y = r() * T; const giro = r() * 6; const color = COLORES[Math.floor(r() * COLORES.length)]
+    repetido(x, y, () => {
+      g.strokeStyle = color; g.lineWidth = 6; g.beginPath()
+      for (let a = 0; a < 22; a += 0.2) g.lineTo(Math.cos(a + giro) * a * 2.6, Math.sin(a + giro) * a * 2.6)
+      g.stroke()
+    })
+  }
+  // ojos
+  for (let k = 0; k < 9; k++) {
+    const x = r() * T; const y = r() * T; const tam = 22 + r() * 26; const giro = (r() - 0.5) * 1.2
+    const color = COLORES[Math.floor(r() * COLORES.length)]; const mx = (r() - 0.5) * tam * 0.7
+    repetido(x, y, () => {
+      g.rotate(giro)
+      g.fillStyle = '#fffbe8'; g.strokeStyle = '#0a0a0a'; g.lineWidth = 4
+      g.beginPath(); g.ellipse(0, 0, tam, tam * 0.58, 0, 0, Math.PI * 2); g.fill(); g.stroke()
+      g.fillStyle = color; g.beginPath(); g.arc(mx, 0, tam * 0.42, 0, Math.PI * 2); g.fill()
+      g.fillStyle = '#0a0a0a'; g.beginPath(); g.arc(mx, 0, tam * 0.2, 0, Math.PI * 2); g.fill()
+    })
+  }
+  // cuadritos sin textura
+  for (let k = 0; k < 10; k++) {
+    const x = Math.floor(r() * 16) * 32; const y = Math.floor(r() * 16) * 32
+    g.fillStyle = '#ff2bd6'; g.fillRect(x, y, 32, 32)
+    g.fillStyle = '#0a0a0a'; g.fillRect(x, y, 16, 16); g.fillRect(x + 16, y + 16, 16, 16)
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping
+  tex.repeat.set(10, 5)
+  return tex
 }
 
 // Cosas flotando sin ton ni son: arcos, pelotas, conos, cajas sin textura, pedazos de escalera.
@@ -143,6 +189,8 @@ function Flotantes({ cantidad }) {
 
 export default function DimensionRota({ calidad = 'alta' }) {
   const piso = useMemo(texturaPiso, [])
+  const cielo = useMemo(texturaFondo, [])
+  const boveda = useRef()
   const fondo = useRef()
   const niebla = useRef()
   const jaula = useRef()
@@ -152,6 +200,14 @@ export default function DimensionRota({ calidad = 'alta' }) {
     color.setHSL((clock.elapsedTime * 0.02) % 1, 0.55, 0.13)
     fondo.current?.copy(color)
     niebla.current?.color.copy(color)
+    // el fondo se desliza, se tuerce y late
+    cielo.offset.x += dt * 0.012
+    cielo.offset.y = Math.sin(clock.elapsedTime * 0.15) * 0.4
+    if (boveda.current) {
+      boveda.current.rotation.z = Math.sin(clock.elapsedTime * 0.07) * 0.5
+      boveda.current.rotation.y -= dt * 0.02
+      boveda.current.material.color.setHSL((clock.elapsedTime * 0.05) % 1, 0.5, 0.72)
+    }
     if (jaula.current) { jaula.current.rotation.y += dt * 0.03; jaula.current.rotation.x += dt * 0.011 }
   })
   const { mitad, infinita: A, sube: B, baja: C } = ROTA
@@ -164,6 +220,8 @@ export default function DimensionRota({ calidad = 'alta' }) {
       <directionalLight position={[10, 20, 6]} intensity={1.1} />
       <pointLight position={[0, 6, 0]} intensity={40} distance={30} color="#ff9df2" />
 
+      {/* el cielo: una textura rarísima que se mueve */}
+      <mesh ref={boveda}><sphereGeometry args={[75, 48, 32]} /><meshBasicMaterial map={cielo} side={THREE.BackSide} fog={false} toneMapped={false} /></mesh>
       {/* una jaula de alambre enorme alrededor de todo */}
       <mesh ref={jaula}><icosahedronGeometry args={[58, 2]} /><meshBasicMaterial color="#b39bff" wireframe transparent opacity={0.22} fog={false} /></mesh>
 
@@ -182,14 +240,6 @@ export default function DimensionRota({ calidad = 'alta' }) {
       <Escalera desde={[0, 0, C.desde]} pasos={C.pasos} dir="z" sube={-1} semilla={21} />
       <mesh position={[0, ALTO_C - 0.1, PUERTA_C.z - C.descanso / 2]}><boxGeometry args={[ROTA.ancho * 2, 0.2, C.descanso + 0.6]} /><meshStandardMaterial color="#e9e4ff" /></mesh>
       <Puerta position={[0, ALTO_C, PUERTA_C.z]} color="#4dd2ff" texto="ARRIBA" />
-
-      {/* carteles que no ayudan */}
-      <Cartel position={[5.5, 0, 2.6]} rotation={[0, -Math.PI / 2, 0]}>YA CASI LLEGAS</Cartel>
-      <Cartel position={[-5.6, 0, -2.4]} rotation={[0, Math.PI / 2, 0]} color="#7dff7a">ATAJO (MISMO LUGAR)</Cartel>
-      <Cartel position={[2.6, 0, 5.8]} color="#4dd2ff">ABAJO ES ARRIBA</Cartel>
-      <Cartel position={[-3, 0, 6.6]} rotation={[0, 0.5, Math.PI]} color="#ff5d8f">ESTAS AQUI</Cartel>
-      <Cartel position={[3.4, 0, -3]} rotation={[0, 0.7, 0]}>ESTAS AQUI</Cartel>
-      <Cartel position={[-2.6, 0, -1.2]} rotation={[0, -0.9, 0]} color="#b39bff">ESTAS AQUI</Cartel>
 
       <Flotantes cantidad={calidad === 'baja' ? 28 : 70} />
 
