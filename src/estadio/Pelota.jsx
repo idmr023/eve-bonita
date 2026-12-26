@@ -8,6 +8,7 @@ import { sonarGol, sonarPatada, sonarRebote, sonarRugido } from './sonidos'
 import { lanzarFuegosDeGol } from './Fiesta'
 import { contar, darMonedas } from '../lib/juegos'
 import { anunciarGol, enLinea, escribirRed, escucharRed, idsEnCancha, miId } from '../lib/multi'
+import { limitarEstadio } from './caminar'
 
 // La pelota: Cheva la patea al tocarla (corriendo sale más fuerte y por el aire).
 // Rebota en el pasto y en el muro, y si entra al arco hay gol y ovación.
@@ -25,6 +26,10 @@ const LINEA_GOL = 11.2 * S
 const MEDIO_ARCO = 1.5 * S
 const ALTO_ARCO = 1 * S
 const FONDO_ARCO = 0.9 * S
+// El muro de la pelota queda un poco más adentro que el de quien camina (0.965):
+// así nunca se queda pegada donde no se la puede alcanzar para patearla.
+const MURO = 0.95
+const FONDO_BANCA = 8.1 * S // la zona de la banca de suplentes no se pisa
 const r3 = (v) => Math.round(v * 1000) / 1000
 const esNumero = Number.isFinite
 
@@ -47,6 +52,7 @@ export default function Pelota({ estado, activo, personaje = 'cheva' }) {
       inicial: false, // ya llegó lo que estaba guardado
       envio: 0,
       quieta: true,
+      atascada: 0,
       forzar: false,
     }
   }
@@ -69,6 +75,7 @@ export default function Pelota({ estado, activo, personaje = 'cheva' }) {
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05)
+    if (!(dt > 0)) return
     const { pos, vel } = f.current
     const b = f.current
     const yo = miId()
@@ -195,7 +202,7 @@ export default function Pelota({ estado, activo, personaje = 'cheva' }) {
     } else {
       // Muro de las tribunas: rebota hacia adentro.
       const k = ((Math.abs(pos.x) / (A0 * S)) ** 4 + (Math.abs(pos.z) / (B0 * S)) ** 4) ** 0.25
-      if (k > 0.985) {
+      if (k > MURO) {
         dir.set(Math.sign(pos.x) * Math.abs(pos.x) ** 3 / (A0 * S) ** 4, 0, Math.sign(pos.z) * Math.abs(pos.z) ** 3 / (B0 * S) ** 4).normalize()
         const hacia = vel.x * dir.x + vel.z * dir.z
         if (hacia > 0) {
@@ -203,9 +210,26 @@ export default function Pelota({ estado, activo, personaje = 'cheva' }) {
           vel.z -= 1.6 * hacia * dir.z
           if (hacia > 1.5) sonarRebote(hacia / 8)
         }
-        pos.x *= 0.985 / k
-        pos.z *= 0.985 / k
+        pos.x *= MURO / k
+        pos.z *= MURO / k
       }
+      // La banca de suplentes también la devuelve al campo.
+      if (pos.x > -9.9 * S && pos.x < -3.2 * S && pos.z > FONDO_BANCA) {
+        pos.z = FONDO_BANCA
+        if (vel.z > 0) vel.z *= -0.6
+      }
+      // Rescate: si se quedó quieta donde nadie puede llegar a patearla, vuelve al centro.
+      dir.copy(pos)
+      limitarEstadio(dir)
+      const lejos = Math.hypot(dir.x - pos.x, dir.z - pos.z) > 0.25
+      b.atascada = mando && lejos && Math.hypot(vel.x, vel.z) < 0.5 ? b.atascada + dt : 0
+    }
+    const rota = ![pos.x, pos.y, pos.z, vel.x, vel.y, vel.z].every(esNumero)
+    if (rota || b.atascada > 2) {
+      b.atascada = 0
+      b.forzar = true
+      pos.set(0, RADIO, 0)
+      vel.set(0, 0, 0)
     }
 
     // Que ruede.
