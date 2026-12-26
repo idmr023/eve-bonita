@@ -74,7 +74,7 @@ export default function Jugador({ lugar, desde, vista, estado, activo, entrada, 
   const seMovio = useRef(false)
   const camTercera = useMemo(() => new THREE.Vector3(), [])
   const mira = useMemo(() => new THREE.Vector3(), [])
-  cb.current = { onApuntar, onUsar, onCelular, onIrA, onMover, onCambiarVista, onGesto, activo }
+  cb.current = { onApuntar, onUsar, onCelular, onIrA, onMover, onCambiarVista, onGesto, activo, lugar, desde }
 
   // Campo de visión más abierto al caminar; los clics de r3f se apagan
   // porque con el mouse bloqueado apuntarían a un lugar viejo de la pantalla.
@@ -129,6 +129,18 @@ export default function Jugador({ lugar, desde, vista, estado, activo, entrada, 
       }
       if (k === 'enter') { cb.current.onUsar?.(apuntado.current); return }
       if (k === 'c' && !e.repeat) { cb.current.onCambiarVista?.(); return }
+      // R: por si se queda atascada. En el estadio vuelve al centro de la cancha;
+      // en los demás lugares, al punto por donde se entra.
+      if (e.code === 'KeyR' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const centro = cb.current.lugar === 'estadio' ? [0, 0, 0] : inicioDe(cb.current.lugar, cb.current.desde).pos
+        estado.current.pos.set(...centro)
+        estado.current.velocidad = 0
+        estado.current.sentado = null
+        velY.current = 0
+        enAire.current = false
+        teclas.current.clear()
+        return
+      }
       // 1 a 4: saludar, abrazo, beso, bailar
       if (/^Digit[1-4]$/.test(e.code)) { if (!e.repeat) cb.current.onGesto?.(Number(e.code[5]) - 1); return }
       if (e.code === 'Space') { e.preventDefault(); espacio.current = true; if (!e.repeat) quiereSaltar.current = true; return }
