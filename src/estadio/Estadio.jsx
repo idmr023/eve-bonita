@@ -12,7 +12,7 @@ import { Copias, marco } from './instancias'
 // Borde interior de las gradas: un "rectángulo redondeado" (superelipse).
 // Tamaño de todo el estadio. Las medidas de abajo son sin escalar; el grupo
 // del estadio, los límites para caminar y las vistas de cámara se multiplican por esto.
-export const ESCALA_ESTADIO = 2
+export const ESCALA_ESTADIO = 2.5
 
 export const A0 = 13.5
 export const B0 = 9.5

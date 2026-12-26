@@ -3,6 +3,9 @@ import { useFrame } from '@react-three/fiber'
 import { Text } from '@react-three/drei'
 import * as THREE from 'three'
 import { A0, B0, puntoBorde } from './Estadio'
+import { BOMBO, TABLERO } from './caminar'
+import { usePartido } from '../lib/partido'
+import { nombreDe } from '../lib/multi'
 import { useCountdown } from '../hooks/useCountdown'
 import { getProximoDomingo1630 } from '../data/contenido'
 
@@ -84,7 +87,7 @@ export function Pancartas({ cartas }) {
   })
 }
 
-// Bombo de la Trinchera Norte: cada golpe cambia la canción.
+// Bombo de la Trinchera Norte: cada golpe cambia la canción. Va sobre el muro, fuera del campo.
 export function Bombo({ sonando }) {
   const tambor = useRef()
   useFrame((state) => {
@@ -94,7 +97,7 @@ export function Bombo({ sonando }) {
     tambor.current.scale.set(s, s, s)
   })
   return (
-    <group position={[A0 - 0.75, 0, 0]} rotation={[0, -Math.PI / 2, 0]} userData={{ accion: 'bombo' }}>
+    <group position={[BOMBO.x, BOMBO.y, BOMBO.z]} rotation={[0, -Math.PI / 2, 0]} userData={{ accion: 'bombo', alcance: 9 }}>
       <group ref={tambor} position={[0, 0.48, 0]}>
         <mesh rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.36, 0.36, 0.32, 28]} /><meshStandardMaterial color={GRANATE} roughness={0.5} /></mesh>
         {[-0.165, 0.165].map((z) => (
@@ -117,6 +120,29 @@ export function Bombo({ sonando }) {
       ))}
       <Text position={[0, 1.05, 0]} fontSize={0.12} color="#F5D67B" anchorX="center" anchorY="middle" outlineWidth={0.008} outlineColor="#2B2D42">
         {sonando ? '♪ toca para cambiar ♪' : 'toca el bombo'}
+      </Text>
+    </group>
+  )
+}
+
+// Tablero junto al túnel: desde aquí se arma el partido (quién defiende cada arco) y se ve cómo va.
+export function TableroPartido() {
+  const p = usePartido()
+  return (
+    <group position={[TABLERO.x, 0, TABLERO.z]} rotation={[0, Math.PI, 0]} userData={{ accion: 'partido', alcance: 9 }}>
+      {[-0.4, 0.4].map((x) => (
+        <mesh key={x} position={[x, 0.3, 0]}><cylinderGeometry args={[0.025, 0.025, 0.6, 8]} /><meshStandardMaterial color="#555b66" /></mesh>
+      ))}
+      <mesh position={[0, 0.78, 0]}><boxGeometry args={[1.05, 0.66, 0.06]} /><meshStandardMaterial color="#14151f" /></mesh>
+      <mesh position={[0, 1.02, 0.032]}><planeGeometry args={[1.05, 0.18]} /><meshStandardMaterial color={GRANATE} /></mesh>
+      <Text position={[0, 1.02, 0.036]} fontSize={0.09} color={CREMA} anchorX="center" anchorY="middle" letterSpacing={0.08}>
+        {p.lado ? 'PARTIDO EN JUEGO' : 'INICIAR PARTIDO'}
+      </Text>
+      <Text position={[0, 0.8, 0.036]} fontSize={p.lado ? 0.2 : 0.3} color="#F5D67B" anchorX="center" anchorY="middle">
+        {p.lado ? `${p.cheva} - ${p.ivan}` : '⚽'}
+      </Text>
+      <Text position={[0, 0.58, 0.036]} fontSize={0.06} color="#FF8FA3" anchorX="center" anchorY="middle" maxWidth={0.98} textAlign="center">
+        {p.lado ? `${nombreDe('cheva')} vs ${nombreDe('ivan')}` : 'clic aquí (o tecla P)'}
       </Text>
     </group>
   )

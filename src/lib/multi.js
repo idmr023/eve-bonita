@@ -8,7 +8,7 @@ import { NOMBRES } from '../data/contenido'
 //   estadio/jugadores/{id}  dónde está cada uno (se borra solo al desconectarse)
 //   estadio/pelota          posición y velocidad; la publica quien la pateó último
 //   estadio/gol             último gol (para que el otro vea el festejo)
-//   estadio/marcador        goles de cada personaje
+//   estadio/marcador        goles de cada personaje; pl, pc y pi son el partido en curso (lib/partido)
 //   estadio/tv              capítulo de la tele de la sala de trofeos
 // Sin VITE_FIREBASE_DATABASE_URL (o si Firebase no deja entrar) todo sigue como juego de uno.
 
@@ -143,6 +143,23 @@ export function escucharRed(ruta, cb) {
 export function escribirRed(ruta, valor) {
   if (!red.conectado || !red.db) return
   set(ref(red.db, `estadio/${ruta}`), valor).catch((e) => console.warn(`Multijugador [${ruta}]:`, e.message))
+}
+
+// Cambia solo algunos campos de estadio/<ruta> (los valores pueden ser sumarRed(n)).
+export function actualizarRed(ruta, campos) {
+  if (!red.conectado || !red.db) return
+  update(ref(red.db, `estadio/${ruta}`), campos).catch((e) => console.warn(`Multijugador [${ruta}]:`, e.message))
+}
+export const sumarRed = (n) => increment(n)
+
+// Los demás jugadores que están en el campo (no en el palco), con su posición.
+export function jugadoresEnCampo() {
+  const lista = []
+  for (const id in red.otros) {
+    const d = red.otros[id]
+    if (d && d.l === 'estadio' && Number.isFinite(d.x) && Number.isFinite(d.z)) lista.push({ id, p: PERSONAJES[d.p] ? d.p : 'cheva', x: d.x, y: Number.isFinite(d.y) ? d.y : 0, z: d.z })
+  }
+  return lista
 }
 
 export function anunciarGol(lado, quien) {

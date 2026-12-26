@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 const RADIO = 48
 
 // Joystick (izquierda) para caminar, arrastre (mitad derecha) para mirar y botón para saltar.
-export default function ControlesTactiles({ entrada, apuntado, textoUsar, onUsar }) {
+export default function ControlesTactiles({ entrada, apuntado, textoUsar, onUsar, pelota = false }) {
   const base = useRef(null)
   const ultimo = useRef(null)
   const [palanca, setPalanca] = useState({ x: 0, y: 0 })
@@ -62,6 +62,19 @@ export default function ControlesTactiles({ entrada, apuntado, textoUsar, onUsar
       >
         ⤒
       </button>
+      {/* en la cancha: mantener para apuntar y cargar el disparo; un toque corto es un pase al frente */}
+      {pelota && (
+        <button
+          type="button"
+          aria-label="Patear la pelota"
+          onPointerDown={(e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); entrada.current.patear = true }}
+          onPointerUp={() => { entrada.current.patear = false }}
+          onPointerCancel={() => { entrada.current.patear = false }}
+          className="absolute bottom-24 right-24 z-30 h-14 w-14 touch-none rounded-full bg-white/80 text-2xl shadow-lg active:scale-95"
+        >
+          ⚽
+        </button>
+      )}
       <button
         type="button"
         onClick={onUsar}

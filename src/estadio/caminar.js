@@ -27,15 +27,20 @@ export const VALLAS = [
   { pos: [0, -7.8], giro: 0, largo: 21 },
   ...[1, -1].flatMap((lado) => [4.4, -4.4].map((z) => ({ pos: [lado * 12.35, z], giro: (-lado * Math.PI) / 2, largo: 5 }))),
 ]
-const CAJAS_VALLAS = VALLAS.map((v) => {
+export const CAJAS_VALLAS = VALLAS.map((v) => {
   const [x, z] = v.pos
   const mx = (v.giro ? 0 : v.largo / 2) + 0.2
   const mz = (v.giro ? v.largo / 2 : 0) + 0.2
   return [(x - mx) * S, (x + mx) * S, (z - mz) * S, (z + mz) * S]
 })
 
+// El bombo va sobre el muro de la Trinchera Norte (ya no estorba detrás del arco).
+export const BOMBO = { x: A0 + 0.2, y: 0.7, z: 0 }
+// Tablero para armar el partido, al lado de la boca del túnel.
+export const TABLERO = { x: 1.6, z: 7.6 }
+
 // Saca el punto de una caja por la cara más cercana.
-function empujarFueraDeCaja(p, x0, x1, z0, z1) {
+export function empujarFueraDeCaja(p, x0, x1, z0, z1) {
   if (p.x <= x0 || p.x >= x1 || p.z <= z0 || p.z >= z1) return
   const lados = [p.x - x0, x1 - p.x, p.z - z0, z1 - p.z]
   const m = Math.min(...lados)
@@ -49,8 +54,8 @@ export function limitarEstadio(p) {
   for (const c of CAJAS_VALLAS) empujarFueraDeCaja(p, ...c)
   // banca de suplentes y fixture (solo se llega desde el campo)
   if (p.x > -9.9 * S && p.x < -3.2 * S && p.z > 8.1 * S) p.z = 8.1 * S
-  // bombo de la Trinchera Norte
-  empujarFueraDeCirculo(p, (A0 - 0.75) * S, 0, 0.5 * S)
+  // tablero del partido
+  empujarFueraDeCirculo(p, TABLERO.x * S, TABLERO.z * S, 0.5 * S)
   // muro perimetral de las tribunas
   const k = ((Math.abs(p.x) / (A0 * S)) ** 4 + (Math.abs(p.z) / (B0 * S)) ** 4) ** 0.25
   if (k > 0.965) {

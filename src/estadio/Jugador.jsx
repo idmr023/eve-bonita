@@ -69,6 +69,8 @@ export default function Jugador({ lugar, desde, vista, estado, activo, entrada, 
   const espacio = useRef(false)
   const buceoTactil = useRef(false)
   const hondura = useRef(0)
+  // clic sostenido con la pelota al alcance: carga el disparo (lo resuelve Pelota)
+  const botonTiro = useRef(false)
   const rayo = useMemo(() => new THREE.Raycaster(undefined, undefined, 0, 70 * ESCALA_ESTADIO), [])
   const cb = useRef({})
   const seMovio = useRef(false)
@@ -115,8 +117,12 @@ export default function Jugador({ lugar, desde, vista, estado, activo, entrada, 
       pitch.current = limitarPitch(pitch.current - e.movementY * SENSIBILIDAD)
     }
     const clic = (e) => {
-      if (bloqueado() && e.button === 0 && cb.current.activo) cb.current.onUsar?.(apuntado.current)
+      if (!bloqueado() || e.button !== 0 || !cb.current.activo) return
+      // con la pelota al pie, el clic es para patear
+      if (estado.current.pelotaCerca) { botonTiro.current = true; return }
+      cb.current.onUsar?.(apuntado.current)
     }
+    const soltarClic = (e) => { if (e.button === 0) botonTiro.current = false }
     const bajar = (e) => {
       if (esCampoDeTexto(e) || !cb.current.activo) return
       const k = e.key.toLowerCase()
@@ -148,15 +154,17 @@ export default function Jugador({ lugar, desde, vista, estado, activo, entrada, 
       if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault()
     }
     const subir = (e) => { if (e.code === 'Space') espacio.current = false; teclas.current.delete(e.code) }
-    const soltarTodo = () => { espacio.current = false; teclas.current.clear() }
+    const soltarTodo = () => { espacio.current = false; botonTiro.current = false; teclas.current.clear() }
     document.addEventListener('mousemove', mover)
     document.addEventListener('mousedown', clic)
+    document.addEventListener('mouseup', soltarClic)
     window.addEventListener('keydown', bajar)
     window.addEventListener('keyup', subir)
     window.addEventListener('blur', soltarTodo)
     return () => {
       document.removeEventListener('mousemove', mover)
       document.removeEventListener('mousedown', clic)
+      document.removeEventListener('mouseup', soltarClic)
       window.removeEventListener('keydown', bajar)
       window.removeEventListener('keyup', subir)
       window.removeEventListener('blur', soltarTodo)
@@ -176,6 +184,10 @@ export default function Jugador({ lugar, desde, vista, estado, activo, entrada, 
       en.mirarX = 0
       en.mirarY = 0
     }
+
+    // Para la pelota: si se quiere patear (clic sostenido o el botón táctil) y hacia dónde se mira.
+    estado.current.quiereTiro = cb.current.activo && (botonTiro.current || !!en.patear)
+    estado.current.pitch = pitch.current
 
     let ax = 0 // derecha
     let az = 0 // atrás

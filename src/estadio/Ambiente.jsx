@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { A0, B0, BANDEJAS, ESCALA_ESTADIO, puntoBorde } from './Estadio'
+import { CAMAROGRAFOS, FOTOGRAFOS } from './cancha'
 import { VALLAS } from './caminar'
 import { TELE } from './PalcoDeudora'
 import { telon } from './Fiesta'
@@ -281,7 +282,7 @@ export function Banderas() {
 }
 
 // ---------- Gente al borde del campo ----------
-// Fotógrafos, recogebolas y camarógrafos: todos hechos de cajas en una sola malla.
+// Fotógrafos y camarógrafos: todos hechos de cajas en una sola malla.
 const PIEL = '#e0b08a'
 const OSCURO = '#22252e'
 function persona(piezas, [x, z], { color, sentado = false, camara = null, escala = 0.85 }) {
@@ -304,14 +305,11 @@ function persona(piezas, [x, z], { color, sentado = false, camara = null, escala
   }
 }
 
-const FOTOGRAFOS = [1, -1].flatMap((lado) => [-4.7, -3.8, -2.9, 2.5, 3.4, 4.3, 5.2].map((z, i) => ({ pos: [lado * 11.85, z], color: i % 2 ? '#3d6fb0' : '#6b7280' })))
-const RECOGEBOLAS = [[-7, -7.45], [0, -7.45], [7, -7.45], [-11.9, 6.4], [11.9, -6.4], [9.8, 7.7], [-1.6, 7.75]]
-const CAMAROGRAFOS = [[0.6, 7.8], [11.95, 6.2], [-11.95, -6.2]]
+// (los recogebolas ya no son de adorno: corren por la pelota, en GenteDeJuego)
 export function GenteDeCancha() {
   const piezas = useMemo(() => {
     const l = []
     FOTOGRAFOS.forEach((f) => persona(l, f.pos, { color: f.color, sentado: true, camara: 'foto' }))
-    RECOGEBOLAS.forEach((p) => persona(l, p, { color: '#ff8a3d', escala: 0.72 }))
     CAMAROGRAFOS.forEach((p) => persona(l, p, { color: '#2b2d42', camara: 'tv' }))
     return l
   }, [])

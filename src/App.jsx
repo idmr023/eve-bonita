@@ -19,16 +19,19 @@ import useHorasLibres from './hooks/useHorasLibres'
 import FichaJugadora from './components/FichaJugadora'
 import perezoso from './lib/perezoso'
 import BarraChat from './components/BarraChat'
+import BarraTiro from './components/BarraTiro'
+import PanelPartido from './components/PanelPartido'
+import { usePartido } from './lib/partido'
 import useDeudas from './hooks/useDeudas'
 import { FRASES_FONDO, NOMBRES, RAZONES } from './data/contenido'
-import Estadio, { A0, ESCALA_ESTADIO } from './estadio/Estadio'
+import Estadio, { ESCALA_ESTADIO } from './estadio/Estadio'
 import Camerino from './estadio/Camerino'
 import Museo, { CAPITULOS_TV, EVENTO_SIGUIENTE } from './estadio/Museo'
 import Explanada from './estadio/Explanada'
 import { Alrededores } from './estadio/Ciudad'
 import Banos from './estadio/Banos'
 import { espejo } from './estadio/espejo'
-import { Bombo, Fixture, Fuegos, Pancartas, Trapos, ZonaMixta } from './estadio/Decoracion'
+import { Bombo, Fixture, Fuegos, Pancartas, TableroPartido, Trapos, ZonaMixta } from './estadio/Decoracion'
 import { PalcoDeudora } from './estadio/PalcoDeudora'
 import Cerros from './estadio/Cerros'
 import Publico from './estadio/Publico'
@@ -44,7 +47,7 @@ import AvatarCheva, { crearEstadoJugador } from './estadio/Avatar'
 import Multijugador from './estadio/Multijugador'
 import Isla from './estadio/Isla'
 import SalaPortales, { ArcoPortal } from './estadio/Portales'
-import { PORTAL_EXPLANADA } from './estadio/caminar'
+import { BOMBO, PORTAL_EXPLANADA } from './estadio/caminar'
 import SonidoMundo from './estadio/SonidoMundo'
 import DimensionRota from './estadio/DimensionRota'
 import { PantallaCine, Tesoro3D, VitrinaLogros } from './estadio/Extras'
@@ -77,7 +80,7 @@ function VolumenBarra({ audio, lugar, estado }) {
     if (lugar === 'palco') v = 0.04 // detrás del vidrio casi no se oye
     else if (enEstadio(lugar)) {
       const p = estado.current.pos
-      const d = Math.hypot(p.x - (A0 - 0.75) * ESCALA_ESTADIO, p.z)
+      const d = Math.hypot(p.x - BOMBO.x * ESCALA_ESTADIO, p.z - BOMBO.z * ESCALA_ESTADIO)
       v = Math.max(0.05, 1 - d / (22 * ESCALA_ESTADIO))
     }
     a.volume += (v - a.volume) * 0.08
@@ -173,6 +176,7 @@ function Escena({ calidad, modo, lugar, desde, vista, foco, fotos, planes, plane
             <Pancartas cartas={cartas} />
             <Bombo sonando={!!barra.actual} />
             <ZonaMixta />
+            <TableroPartido />
             <Cerros />
             <PalcoDeudora deudas={deudas} apuntada={apuntada} festejo={festejo} activo={lugar === 'palco'} calidad={calidad} />
             <Fixture dias={dias} />
@@ -311,6 +315,7 @@ const ACCIONES = {
   nube: `💭 Lo que ama ${NOMBRES.apodo}`,
   casillero: `🔟 Abrir el casillero de ${NOMBRES.apodo}`,
   bombo: '🥁 Tocar el bombo (cambia la canción)',
+  partido: '⚽ Partido: elegir arcos y empezar',
   trofeos: '🏆 Entrar a la sala de trofeos',
   volverCamerino: '🚪 Volver al camerino',
   explanada: '🌤️ Salir a la explanada',
@@ -463,6 +468,9 @@ export default function App() {
   const [chatFoco, setChatFoco] = useState(false)
   // #ludo abre la partida directo (sirve para mandarle el enlace al otro).
   const [ludo, setLudo] = useState(() => anclaActual() === 'ludo')
+  // El partido de la cancha (quién defiende cada arco y el marcador) y su panel.
+  const partido = usePartido()
+  const [partidoVisto, setPartidoVisto] = useState(false)
   const [fundido, setFundido] = useState(false)
   const [bloqueado, setBloqueado] = useState(false)
   const [tactil] = useState(esTactil)
@@ -589,6 +597,7 @@ export default function App() {
     else if (u.accion === 'explanada') irALugar('explanada')
     else if (u.accion === 'nube') setNube((v) => !v)
     else if (u.accion === 'bombo') barra.siguiente()
+    else if (u.accion === 'partido') { soltarMouse(); setPartidoVisto(true) }
     else if (u.accion === 'ficha') { soltarMouse(); setFichaVista(true) }
     else if (u.accion === 'ludo') { soltarMouse(); setLudo(true) }
     else if (u.accion === 'sentarse') {
@@ -700,7 +709,7 @@ export default function App() {
 
   const zonaAbierta = abierta && zonaPorId(abierta)
   const caminando = modo === 'caminar'
-  const sinPanel = !zonaAbierta && !fotoVista && !fichaVista && !cartaVista && !celular && !ludo
+  const sinPanel = !zonaAbierta && !fotoVista && !fichaVista && !cartaVista && !celular && !ludo && !partidoVisto
   const activo = caminando && sinPanel && !fundido && !chatFoco
   const volverAlJuego = useCallback(() => {
     document.activeElement?.blur?.()
@@ -717,6 +726,19 @@ export default function App() {
   }, [volverAlJuego])
   const abrirChat = useCallback(() => setCelular('chat'), [])
   const cerrarLudo = useCallback(() => setLudo(false), [])
+  const cerrarPartido = useCallback(() => { setPartidoVisto(false); volverAlJuego() }, [volverAlJuego])
+  // En la cancha, P abre el panel del partido.
+  useEffect(() => {
+    if (!activo || lugar !== 'estadio') return undefined
+    const tecla = (e) => {
+      if (e.code !== 'KeyP' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') || e.target?.isContentEditable) return
+      soltarMouse()
+      setPartidoVisto(true)
+    }
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  }, [activo, lugar])
   // Con un panel encima no hace falta seguir dibujando el estadio.
   const enPausa = !!zonaAbierta || celular === 'chat' || ludo
 
@@ -798,8 +820,10 @@ export default function App() {
         </div>
       )}
       {activo && tactil && (
-        <ControlesTactiles entrada={entrada} apuntado={apuntado && !apuntado.lejos ? apuntado : null} textoUsar={textoApuntado} onUsar={() => usar(apuntado)} />
+        <ControlesTactiles entrada={entrada} apuntado={apuntado && !apuntado.lejos ? apuntado : null} textoUsar={textoApuntado} onUsar={() => usar(apuntado)} pelota={lugar === 'estadio'} />
       )}
+
+      {activo && lugar === 'estadio' && <BarraTiro tactil={tactil} />}
 
       {/* Indicaciones: no tapan nada y se van al empezar a caminar */}
       {activo && !tactil && !yaSeMovio && !bloqueado && (
@@ -807,6 +831,7 @@ export default function App() {
           <div className="rounded-[20px] bg-white/90 px-5 py-3 text-center text-sm text-tinta/80 shadow-xl">
             <p><b>WASD</b> o flechas para caminar • <b>Shift</b> correr • <b>Espacio</b> saltar • <b>C</b> cambiar a 3ª persona • <b>1-4</b> o <b>clic central</b>: gestos</p>
             <p><b>Clic</b> en la pantalla para mirar con el mouse • apunta y <b>clic</b> o <b>E</b> para entrar • <b>E</b> sin apuntar: celular 📱 • <b>Enter</b> chat 💬 • <b>Esc</b> suelta el mouse</p>
+            <p><b>En la cancha</b>: clic patea (mantén para apuntar y cargar) • <b>P</b> partido • <b>X</b> pelota al centro • <b>R</b> volver al centro</p>
             <p className="text-xs text-tinta/50 mt-1">Siempre de frente: ingreso → explanada → sala de trofeos → camerino → cancha. Del camerino salen los baños y la escalera a los palcos</p>
           </div>
         </div>
@@ -840,8 +865,11 @@ export default function App() {
                 🟢 {red.otros.map((o) => `${nombreDe(o.personaje)} · ${(TITULOS[o.lugar] || 'por ahí').toLowerCase()}`).join(' • ')}
               </p>
             )}
+            {lugar === 'estadio' && partido.lado !== 0 && (
+              <p className="mt-0.5 text-sm font-bold text-dorado">🏁 Partido: {nombreDe('cheva')} {partido.cheva} – {partido.ivan} {nombreDe('ivan')}</p>
+            )}
             {lugar === 'estadio' && marcador && (
-              <p className="mt-0.5 text-xs text-white/80">⚽ {nombreDe('cheva')} {marcador.cheva || 0} · {marcador.ivan || 0} {nombreDe('ivan')}</p>
+              <p className="mt-0.5 text-xs text-white/80">⚽ Goles de siempre: {nombreDe('cheva')} {marcador.cheva || 0} · {marcador.ivan || 0} {nombreDe('ivan')}</p>
             )}
           </div>
           <div className="pointer-events-auto flex flex-col items-end gap-2 md:flex-row">
@@ -872,6 +900,12 @@ export default function App() {
             <button type="button" onClick={cambiarModo} className="rounded-full bg-white/90 px-4 py-2 text-sm font-bold text-tinta shadow-lg hover:bg-white">
               {caminando ? '🛰️ Vista aérea' : '🚶 Caminar'}
             </button>
+            {lugar === 'estadio' && caminando && (
+              <button type="button" onClick={() => { soltarMouse(); setPartidoVisto(true) }} title="Partido (P)"
+                className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold shadow-lg transition ${partido.lado ? 'bg-dorado text-tinta' : 'bg-white/90 text-tinta hover:bg-white'}`}>
+                ⚽ {partido.lado ? `${partido.cheva} – ${partido.ivan}` : 'Partido'}
+              </button>
+            )}
             {lugar === 'estadio' && (
               <button type="button" aria-pressed={nube} onClick={() => setNube((v) => !v)}
                 className={`rounded-full px-4 py-2 text-sm font-bold shadow-lg transition ${nube ? 'bg-rosa text-white' : 'bg-white/90 text-tinta hover:bg-white'}`}>
@@ -939,6 +973,7 @@ export default function App() {
         )}
         {celular && <Celular key="celular" appInicial={appCelular} etapa={celular} onAbrir={abrirChat} onCerrar={guardarCelular} ctx={{ estado: estadoJugador, lugar, personaje, fotos, planes, selfie: tomarSelfie }} />}
         {ludo && <Ludo key="ludo" onCerrar={cerrarLudo} />}
+        {partidoVisto && <PanelPartido key="partido" onCerrar={cerrarPartido} barra={barra} />}
         {fotoVista && <VerFoto key="foto" foto={fotoVista} onCerrar={() => setFotoVista(null)} />}
         {cartaVista && <VerCarta key="carta" carta={cartaVista} onCerrar={() => setCartaVista(null)} />}
         {fichaVista && (

@@ -13,9 +13,9 @@ import { datosDe, enCancha, nombreDe, useRed } from '../lib/multi'
 const ANCHO = 390
 const ALTO = 620
 // El estadio: norte (+x) hacia arriba, oriente (-z) a la derecha; la altura sube el punto.
-const K = 3.9
+const K = 7.8 / S // el mapa ocupa lo mismo aunque cambie el tamaño del estadio
 const C = 0.72 // el mapa se mira algo inclinado, para que se note el relieve
-const KH = 1.9
+const KH = 3.8 / S
 const CX = 195
 const CY = 232
 const cancha = (x, y, z) => [CX - z * K, CY - x * K * C - y * KH]
