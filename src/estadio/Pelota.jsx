@@ -58,6 +58,9 @@ export default function Pelota({ estado, activo, personaje = 'cheva' }) {
   }
   const entrante = useRef(null) // null: nada nuevo; false: no había pelota guardada
   const golDeOtro = useRef(null)
+  const pedirCentro = useRef(false) // tecla X: la pelota vuelve al centro
+  const activoRef = useRef(activo)
+  activoRef.current = activo
   const eje = useMemo(() => new THREE.Vector3(), [])
   const dir = useMemo(() => new THREE.Vector3(), [])
 
@@ -71,6 +74,17 @@ export default function Pelota({ estado, activo, personaje = 'cheva' }) {
       escucharRed('gol', (d, primera) => { if (!primera && d && d.de !== miId()) golDeOtro.current = d }),
     ]
     return () => bajas.forEach((baja) => baja())
+  }, [])
+
+  // Con X la pelota vuelve al centro de la cancha (por si se fue lejos o quedó incómoda).
+  useEffect(() => {
+    const tecla = (e) => {
+      if (e.code !== 'KeyX' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !activoRef.current) return
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') || e.target?.isContentEditable) return
+      pedirCentro.current = true
+    }
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
   }, [])
 
   useFrame((_, delta) => {
@@ -154,6 +168,20 @@ export default function Pelota({ estado, activo, personaje = 'cheva' }) {
         // quien patea pasa a mandar sobre la pelota
         if (yo && b.dueno !== yo) { b.dueno = yo; b.n += 1 }
         b.forzar = true
+      }
+    }
+
+    // Reinicio con X: quien la pide pasa a mandar, igual que al patear.
+    if (pedirCentro.current) {
+      pedirCentro.current = false
+      if (!b.enRed) {
+        pos.set(0, RADIO, 0)
+        vel.set(0, 0, 0)
+        b.espera = 0.22
+        b.atascada = 0
+        if (yo && b.dueno !== yo) { b.dueno = yo; b.n += 1 }
+        b.forzar = true
+        mando = true
       }
     }
 
